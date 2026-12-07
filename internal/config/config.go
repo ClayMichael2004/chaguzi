@@ -1,0 +1,191 @@
+package config
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config holds validated runtime configuration for Chaguzi.
+type Config struct {
+	Env                string
+	Port               string
+	BaseURL            string
+	MediaBaseURL       string
+	DatabaseURL        string
+	RedisURL           string
+	SessionSecret      []byte
+	KeyEncryptionKey   []byte // 32-byte AES-256 key
+	OTPPepper          []byte
+	EmailProvider      string // "console", "resend", "brevo"
+	ResendAPIKey       string
+	BrevoAPIKey        string
+	EmailFrom          string
+	EmailFromName      string
+	StorageProvider    string // "local", "s3"
+	LocalStorageDir    string
+	S3Bucket           string
+	S3Region           string
+	S3Endpoint         string
+	S3AccessKey        string
+	S3SecretKey        string
+	TurnstileSiteKey   string
+	TurnstileSecretKey string
+	CookieSecure       bool
+	TrustProxyHeaders  bool
+	PIIPurgeInterval   time.Duration
+}
+
+// Load reads configuration from environment variables and validates required security parameters.
+func Load() (*Config, error) {
+	env := getEnv("CHAGUZI_ENV", "development")
+	port := getEnv("PORT", "8080")
+	baseURL := strings.TrimRight(getEnv("BASE_URL", "http://localhost:"+port), "/")
+	mediaBaseURL := strings.TrimRight(getEnv("MEDIA_BASE_URL", baseURL+"/media"), "/")
+
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" && env == "production" {
+		return nil, errors.New("DATABASE_URL is required in production")
+	}
+
+	sessionSecret := os.Getenv("SESSION_SECRET")
+	if sessionSecret == "" {
+		if env == "production" {
+			return nil, errors.New("SESSION_SECRET is required in production")
+		}
+		sessionSecret = "dev-only-session-secret-change-me-32bytes"
+	}
+	if len(sessionSecret) < 32 {
+		return nil, errors.New("SESSION_SECRET must be at least 32 characters")
+	}
+
+	kekRaw := os.Getenv("KEY_ENCRYPTION_KEY")
+	var kek []byte
+	if kekRaw == "" {
+		if env == "production" {
+			return nil, errors.New("KEY_ENCRYPTION_KEY is required in production")
+		}
+		sum := sha256.Sum256([]byte("dev-only-chaguzi-kek-do-not-use-in-prod"))
+		kek = sum[:]
+	} else {
+		var err error
+		kek, err = decodeKey32(kekRaw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid KEY_ENCRYPTION_KEY: %w", err)
+		}
+	}
+
+	otpPepper := os.Getenv("OTP_PEPPER")
+	if otpPepper == "" {
+		if env == "production" {
+			return nil, errors.New("OTP_PEPPER is required in production")
+		}
+		otpPepper = "dev-only-otp-pepper-change-in-prod"
+	}
+
+	emailProvider := strings.ToLower(getEnv("EMAIL_PROVIDER", "console"))
+	switch emailProvider {
+	case "console", "resend", "brevo":
+	default:
+		return nil, fmt.Errorf("unsupported EMAIL_PROVIDER %q", emailProvider)
+	}
+
+	storageProvider := strings.ToLower(getEnv("STORAGE_PROVIDER", "local"))
+	switch storageProvider {
+	case "local", "s3":
+	default:
+		return nil, fmt.Errorf("unsupported STORAGE_PROVIDER %q", storageProvider)
+	}
+
+	purgeMinutes := getEnvInt("PII_PURGE_INTERVAL_MINUTES", 60)
+
+	cfg := &Config{
+		Env:                env,
+		Port:               port,
+		BaseURL:            baseURL,
+		MediaBaseURL:       mediaBaseURL,
+		DatabaseURL:        dbURL,
+		RedisURL:           os.Getenv("REDIS_URL"),
+		SessionSecret:      []byte(sessionSecret),
+		KeyEncryptionKey:   kek,
+		OTPPepper:          []byte(otpPepper),
+		EmailProvider:      emailProvider,
+		ResendAPIKey:       os.Getenv("RESEND_API_KEY"),
+		BrevoAPIKey:        os.Getenv("BREVO_API_KEY"),
+		EmailFrom:          getEnv("EMAIL_FROM", "no-reply@chaguzi.local"),
+		EmailFromName:      getEnv("EMAIL_FROM_NAME", "Chaguzi Voting Portal"),
+		StorageProvider:    storageProvider,
+		LocalStorageDir:    getEnv("LOCAL_STORAGE_DIR", "./local_media"),
+		S3Bucket:           os.Getenv("S3_BUCKET"),
+		S3Region:           getEnv("S3_REGION", "auto"),
+		S3Endpoint:         os.Getenv("S3_ENDPOINT"),
+		S3AccessKey:        os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:        os.Getenv("S3_SECRET_KEY"),
+		TurnstileSiteKey:   os.Getenv("TURNSTILE_SITE_KEY"),
+		TurnstileSecretKey: os.Getenv("TURNSTILE_SECRET_KEY"),
+		CookieSecure:       getEnvBool("COOKIE_SECURE", env == "production"),
+		TrustProxyHeaders:  getEnvBool("TRUST_PROXY_HEADERS", env == "production"),
+		PIIPurgeInterval:   time.Duration(purgeMinutes) * time.Minute,
+	}
+
+	if cfg.EmailProvider == "resend" && cfg.ResendAPIKey == "" {
+		return nil, errors.New("RESEND_API_KEY is required when EMAIL_PROVIDER=resend")
+	}
+	if cfg.EmailProvider == "brevo" && cfg.BrevoAPIKey == "" {
+		return nil, errors.New("BREVO_API_KEY is required when EMAIL_PROVIDER=brevo")
+	}
+	if cfg.StorageProvider == "s3" && (cfg.S3Bucket == "" || cfg.S3AccessKey == "" || cfg.S3SecretKey == "") {
+		return nil, errors.New("S3_BUCKET, S3_ACCESS_KEY, and S3_SECRET_KEY are required when STORAGE_PROVIDER=s3")
+	}
+
+	return cfg, nil
+}
+
+func decodeKey32(raw string) ([]byte, error) {
+	if len(raw) == 64 {
+		b, err := hex.DecodeString(raw)
+		if err == nil && len(b) == 32 {
+			return b, nil
+		}
+	}
+	if len(raw) == 32 {
+		return []byte(raw), nil
+	}
+	return nil, errors.New("expected 64-char hex or 32-byte raw key")
+}
+
+func getEnv(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
+}
+
+func getEnvInt(key string, fallback int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
