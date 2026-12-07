@@ -1,0 +1,27 @@
+# Binaries & build outputs
+/chaguzi
+/bin/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Generated templ files (keep committed or regenerate? Let's commit *_templ.go or ignore? Wait: committing *_templ.go lets `go build` work without requiring templ installed, or ignoring? Actually plan says run `templ generate; go build ./...` - let's NOT ignore *_templ.go so CI/go build works out of the box, or ignore local env/media/tmp)
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local dev storage & logs
+/local_media/
+/tmp/
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
