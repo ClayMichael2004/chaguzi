@@ -1,0 +1,64 @@
+package middleware
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// TurnstileVerifier validates Cloudflare Turnstile challenge responses when a secret key is configured.
+type TurnstileVerifier struct {
+	secretKey string
+	endpoint  string
+	client    *http.Client
+}
+
+func NewTurnstileVerifier(secretKey string) *TurnstileVerifier {
+	return &TurnstileVerifier{
+		secretKey: strings.TrimSpace(secretKey),
+		endpoint:  "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+		client:    &http.Client{Timeout: 6 * time.Second},
+	}
+}
+
+func (v *TurnstileVerifier) Enabled() bool {
+	return v.secretKey != ""
+}
+
+func (v *TurnstileVerifier) Verify(ctx context.Context, token, remoteIP string) (bool, error) {
+	if !v.Enabled() {
+		return true, nil
+	}
+	if strings.TrimSpace(token) == "" {
+		return false, nil
+	}
+	form := url.Values{}
+	form.Set("secret", v.secretKey)
+	form.Set("response", token)
+	if remoteIP != "" {
+		form.Set("remoteip", remoteIP)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, v.endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := v.client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		Success bool `json:"success"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return false, err
+	}
+	return result.Success, nil
+}
