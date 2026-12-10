@@ -1,0 +1,131 @@
+package templates
+
+import (
+	"context"
+
+	"github.com/ClayMichael2004/chaguzi/internal/middleware"
+)
+
+type NavLink struct {
+	Label  string
+	Href   string
+	Active bool
+	Danger bool
+}
+
+type PageMeta struct {
+	Title      string
+	OrgName    string
+	OrgSlug    string
+	OrgLogoURL string
+	Subtitle   string
+	FlashType  string
+	FlashMsg   string
+	NavLinks   []NavLink
+	RightNote  string
+}
+
+func csrfToken(ctx context.Context) string {
+	return middleware.CSRFToken(ctx)
+}
+
+templ Layout(meta PageMeta) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<meta name="csrf-token" content={ csrfToken(ctx) }/>
+			<title>{ meta.Title }</title>
+			<link rel="stylesheet" href="/static/css/style.css"/>
+		</head>
+		<body>
+			<nav class="navbar">
+				<a href={ templ.SafeURL(brandHref(meta.OrgSlug)) } class="nav-brand">
+					if meta.OrgLogoURL != "" {
+						<img src={ meta.OrgLogoURL } alt={ meta.OrgName } class="nav-logo"/>
+					}
+					<div>
+						<h1>
+							if meta.OrgName != "" {
+								{ meta.OrgName }
+							} else {
+								Chaguzi
+							}
+						</h1>
+						<span>
+							if meta.Subtitle != "" {
+								{ meta.Subtitle }
+							} else {
+								Official E-Voting Portal
+							}
+						</span>
+					</div>
+				</a>
+				<div class="nav-links">
+					for _, link := range meta.NavLinks {
+						if link.Danger {
+							<a href={ templ.SafeURL(link.Href) } class="nav-link nav-link-danger">{ link.Label }</a>
+						} else if link.Active {
+							<a href={ templ.SafeURL(link.Href) } class="nav-link active">{ link.Label }</a>
+						} else {
+							<a href={ templ.SafeURL(link.Href) } class="nav-link">{ link.Label }</a>
+						}
+					}
+					if len(meta.NavLinks) == 0 && meta.RightNote != "" {
+						<span class="nav-meta">{ meta.RightNote }</span>
+					}
+				</div>
+			</nav>
+			<div class="toast-container" id="toastContainer">
+				if meta.FlashMsg != "" {
+					<div class={ "toast-item " + meta.FlashType }>
+						<div class="toast-content">{ meta.FlashMsg }</div>
+						<button type="button" class="toast-close" aria-label="Close">x</button>
+					</div>
+				}
+			</div>
+			<main class="container">
+				{ children... }
+			</main>
+			<div class="modal-overlay" id="noticeModal">
+				<div class="modal-card">
+					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
+					<h3 class="modal-title" id="noticeModalTitle">Notice</h3>
+					<p class="modal-subtitle" id="noticeModalMessage"></p>
+					<button type="button" class="btn-primary" data-modal-close="1">Close</button>
+				</div>
+			</div>
+			<div class="modal-overlay" id="confirmModal">
+				<div class="modal-card">
+					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
+					<h3 class="modal-title" id="confirmModalTitle">Confirm Action</h3>
+					<p class="modal-subtitle" id="confirmModalMessage">Are you sure you want to proceed?</p>
+					<div style="display:flex;gap:12px;">
+						<button type="button" class="btn-primary btn-secondary" data-modal-close="1">Cancel</button>
+						<button type="button" class="btn-primary btn-danger" id="confirmModalExecute">Confirm</button>
+					</div>
+				</div>
+			</div>
+			<footer>
+				<p>
+					if meta.OrgName != "" {
+						{ meta.OrgName }
+					} else {
+						Chaguzi
+					}
+					{ " - " }Institutional E-Voting Portal
+				</p>
+				<p style="margin-top:4px;font-size:0.76rem;color:#a1a1aa;">Email OTP Verification - Anonymous Blind-Signed Ballot Vault</p>
+			</footer>
+			<script src="/static/js/app.js" defer></script>
+		</body>
+	</html>
+}
+
+func brandHref(orgSlug string) string {
+	if orgSlug == "" {
+		return "/"
+	}
+	return "/o/" + orgSlug
+}
