@@ -1,0 +1,29 @@
+package templates
+
+import "github.com/ClayMichael2004/chaguzi/internal/domain"
+
+templ CSRFField() {
+	<input type="hidden" name="csrf_token" value={ csrfToken(ctx) }/>
+}
+
+templ StatusBadge(status domain.ElectionStatus) {
+	<span class={ "badge-status " + string(status) }>{ string(status) }</span>
+}
+
+templ SandboxBadge() {
+	<span class="badge-status SANDBOX">SANDBOX TEST</span>
+}
+
+templ EmptyState(title, message string) {
+	<div class="card-panel" style="text-align:center;padding:36px 24px;">
+		<h3 style="font-size:1rem;font-weight:700;margin-bottom:6px;">{ title }</h3>
+		<p style="font-size:0.86rem;color:var(--text-secondary);">{ message }</p>
+	</div>
+}
+
+templ TurnstileWidget(siteKey string) {
+	if siteKey != "" {
+		<div class="cf-turnstile" data-sitekey={ siteKey } style="margin-bottom:14px;"></div>
+		<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+	}
+}
