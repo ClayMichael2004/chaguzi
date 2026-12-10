@@ -1,0 +1,115 @@
+package handler
+
+import (
+	"context"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/ClayMichael2004/chaguzi/internal/crypto"
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/mailer"
+	"github.com/ClayMichael2004/chaguzi/web/templates"
+)
+
+var slugRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$`)
+
+type OrgCreator interface {
+	CreateOrganizationWithOwner(ctx context.Context, slug, name, allowedDomain, ownerName, ownerEmail, passwordHash string) (domain.Tenant, domain.OrgUser, error)
+}
+
+type PublicHandler struct {
+	orgs         OrgCreator
+	audit        AuditAppender
+	cookieSecure bool
+}
+
+func NewPublicHandler(orgs OrgCreator, audit AuditAppender, cookieSecure bool) *PublicHandler {
+	return &PublicHandler{
+		orgs:         orgs,
+		audit:        audit,
+		cookieSecure: cookieSecure,
+	}
+}
+
+func (h *PublicHandler) Landing(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	fType, fMsg := consumeFlash(w, r, h.cookieSecure)
+	meta := templates.PageMeta{
+		Title:     "Chaguzi — Institutional E-Voting Platform",
+		Subtitle:  "Institutional E-Voting",
+		FlashType: fType,
+		FlashMsg:  fMsg,
+		RightNote: "Multi-Tenant Anonymous Voting",
+	}
+	render(w, r, http.StatusOK, templates.LandingPage(meta, ""))
+}
+
+func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Invalid form submission", http.StatusBadRequest)
+		return
+	}
+
+	orgName := strings.TrimSpace(r.FormValue("org_name"))
+	orgSlug := strings.ToLower(strings.TrimSpace(r.FormValue("org_slug")))
+	allowedDomain := strings.ToLower(strings.TrimSpace(r.FormValue("allowed_domain")))
+	ownerName := strings.TrimSpace(r.FormValue("owner_name"))
+	ownerEmailRaw := strings.TrimSpace(r.FormValue("owner_email"))
+	password := r.FormValue("password")
+
+	renderErr := func(msg string) {
+		meta := templates.PageMeta{
+			Title:     "Chaguzi — Register Organization",
+			Subtitle:  "Institutional E-Voting",
+			RightNote: "Multi-Tenant Anonymous Voting",
+		}
+		render(w, r, http.StatusBadRequest, templates.LandingPage(meta, msg))
+	}
+
+	if len(orgName) < 2 || len(orgName) > 140 {
+		renderErr("Organization name must be between 2 and 140 characters.")
+		return
+	}
+	if !slugRegex.MatchString(orgSlug) {
+		renderErr("Portal slug must be 3-50 lowercase letters, numbers, or hyphens.")
+		return
+	}
+	ownerEmail, err := mailer.ValidateEmail(ownerEmailRaw)
+	if err != nil {
+		renderErr("Enter a valid administrator email address.")
+		return
+	}
+	if len(ownerName) < 2 || len(ownerName) > 120 {
+		renderErr("Administrator full name must be between 2 and 120 characters.")
+		return
+	}
+	pwHash, err := crypto.HashPassword(password)
+	if err != nil {
+		renderErr("Password must be at least 8 characters.")
+		return
+	}
+
+	tenant, user, err := h.orgs.CreateOrganizationWithOwner(
+		r.Context(),
+		orgSlug, orgName, allowedDomain,
+		ownerName, ownerEmail, pwHash,
+	)
+	if err != nil {
+		renderErr("That organization slug is already taken or invalid.")
+		return
+	}
+
+	if h.audit != nil {
+		_ = h.audit.Append(r.Context(), tenant.ID, nil, &user.ID, string(user.Role), "ORG_CREATED", map[string]any{
+			"slug": tenant.Slug,
+			"name": tenant.Name,
+		})
+	}
+
+	setFlash(w, "success", "Organization created. Sign in with your administrator email.", h.cookieSecure)
+	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/login", http.StatusSeeOther)
+}
