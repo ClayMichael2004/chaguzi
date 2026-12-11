@@ -1,0 +1,266 @@
+(function () {
+  "use strict";
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var booth = document.getElementById("ballotBooth");
+    if (!booth) return;
+
+    var orgSlug = booth.getAttribute("data-org-slug");
+    var electionSlug = booth.getAttribute("data-election-slug");
+    var electionID = booth.getAttribute("data-election-id");
+    var electionPub = booth.getAttribute("data-election-pub");
+    var storageKey = "chaguzi_pending_ballot_" + electionID;
+
+    var selections = {}; // positionID -> { candidateID, candidateName, abstain }
+    var sections = Array.prototype.slice.call(document.querySelectorAll(".ballot-position-section"));
+    var reviewBtn = document.getElementById("openReviewBtn");
+    var statusLabel = document.getElementById("ballotProgressText");
+    var reviewModal = document.getElementById("reviewBallotModal");
+    var reviewList = document.getElementById("reviewSummaryList");
+    var finalSubmitBtn = document.getElementById("confirmCastBallotBtn");
+    var castStatusBox = document.getElementById("castStatusBanner");
+
+    function updateProgress() {
+      var done = 0;
+      sections.forEach(function (sec) {
+        if (selections[sec.getAttribute("data-position-id")]) {
+          done++;
+        }
+      });
+      if (statusLabel) {
+        statusLabel.textContent = done + " of " + sections.length + " positions selected";
+      }
+      if (reviewBtn) {
+        reviewBtn.disabled = done !== sections.length;
+      }
+    }
+
+    document.querySelectorAll("[data-select-cand]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var posID = btn.getAttribute("data-pos-id");
+        var candID = btn.getAttribute("data-cand-id");
+        var candName = btn.getAttribute("data-cand-name");
+
+        selections[posID] = { candidateID: candID, candidateName: candName, abstain: false };
+        refreshSectionUI(posID, candID, false);
+        updateProgress();
+      });
+    });
+
+    document.querySelectorAll("[data-select-abstain]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var posID = btn.getAttribute("data-pos-id");
+        selections[posID] = { candidateID: "", candidateName: "Abstain", abstain: true };
+        refreshSectionUI(posID, "", true);
+        updateProgress();
+      });
+    });
+
+    function refreshSectionUI(posID, candID, isAbstain) {
+      var sec = document.querySelector('.ballot-position-section[data-position-id="' + posID + '"]');
+      if (!sec) return;
+      sec.querySelectorAll(".candidate-card").forEach(function (card) {
+        var cardCand = card.getAttribute("data-cand-id");
+        var btn = card.querySelector("[data-select-cand]");
+        if (!isAbstain && cardCand === candID) {
+          card.classList.add("selected");
+          if (btn) {
+            btn.classList.add("selected");
+            btn.textContent = "Selected";
+          }
+        } else {
+          card.classList.remove("selected");
+          if (btn) {
+            btn.classList.remove("selected");
+            btn.textContent = "Select Candidate";
+          }
+        }
+      });
+      var abstainRow = sec.querySelector(".abstain-row");
+      var abstainBtn = sec.querySelector("[data-select-abstain]");
+      if (abstainRow && abstainBtn) {
+        if (isAbstain) {
+          abstainRow.classList.add("selected");
+          abstainBtn.textContent = "Abstaining";
+        } else {
+          abstainRow.classList.remove("selected");
+          abstainBtn.textContent = "Abstain";
+        }
+      }
+    }
+
+    if (reviewBtn) {
+      reviewBtn.addEventListener("click", function () {
+        if (!reviewList) return;
+        reviewList.textContent = "";
+        sections.forEach(function (sec) {
+          var posID = sec.getAttribute("data-position-id");
+          var posTitle = sec.getAttribute("data-position-title");
+          var sel = selections[posID];
+          var row = document.createElement("div");
+          row.style.cssText = "display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #e4e4e7;font-size:0.86rem;";
+          var left = document.createElement("span");
+          left.textContent = posTitle;
+          left.style.color = "#71717a";
+          var right = document.createElement("strong");
+          right.textContent = sel ? sel.candidateName : "None";
+          row.appendChild(left);
+          row.appendChild(right);
+          reviewList.appendChild(row);
+        });
+        if (castStatusBox) castStatusBox.style.display = "none";
+        if (reviewModal) reviewModal.classList.add("active");
+      });
+    }
+
+    function serializePending(items) {
+      return JSON.stringify(items.map(function (it) {
+        return {
+          position_id: it.positionID,
+          modulus_b64: it.modulusB64,
+          token_b64: it.tokenB64,
+          blinded_msg_b64: it.blindedMsgB64,
+          inv_dec: it.inv.toString(),
+          k_len: it.kLen,
+          n_dec: it.n.toString(),
+          sealed_b64: it.sealedB64
+        };
+      }));
+    }
+
+    function loadPending() {
+      try {
+        var raw = sessionStorage.getItem(storageKey);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function submitBundle(pending) {
+      var csrf = window.chaguziCSRF ? window.chaguziCSRF() : "";
+      var issueURL = "/o/" + orgSlug + "/e/" + electionSlug + "/ballot/issue-tokens";
+      var castURL = "/o/" + orgSlug + "/e/" + electionSlug + "/ballot/cast";
+
+      var issueRes = await fetch(issueURL, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf
+        },
+        body: JSON.stringify({
+          items: pending.map(function (it) {
+            return { position_id: it.position_id, blinded_msg: it.blinded_msg_b64 };
+          })
+        })
+      });
+      var issueData = await issueRes.json();
+      if (!issueRes.ok || !issueData.signatures) {
+        throw new Error(issueData.error || "Unable to issue anonymous ballot tokens");
+      }
+
+      var sigByPos = {};
+      issueData.signatures.forEach(function (s) {
+        sigByPos[s.position_id] = s.blind_signature;
+      });
+
+      var castItems = pending.map(function (it) {
+        var blindSigB64 = sigByPos[it.position_id];
+        var unblindedSig = window.ChaguziCrypto.finalizeBlindSignature(
+          { inv: BigInt(it.inv_dec), kLen: it.k_len, n: BigInt(it.n_dec) },
+          blindSigB64
+        );
+        return {
+          position_id: it.position_id,
+          token: it.token_b64,
+          signature: unblindedSig,
+          sealed_ballot: it.sealed_b64
+        };
+      });
+
+      // Zero-PII anonymous cast: omit credentials/cookies intentionally
+      var castRes = await fetch(castURL, {
+        method: "POST",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: castItems })
+      });
+      var castData = await castRes.json();
+      if (!castRes.ok || !castData.receipt_hash) {
+        throw new Error(castData.error || "Failed to record sealed ballot");
+      }
+      sessionStorage.removeItem(storageKey);
+      window.location.href = "/o/" + orgSlug + "/e/" + electionSlug + "/receipt?hash=" + encodeURIComponent(castData.receipt_hash);
+    }
+
+    // Resume crash-safe pending ballot if user refreshed mid-cast
+    var existingPending = loadPending();
+    if (existingPending && existingPending.length > 0 && castStatusBox) {
+      if (reviewModal) reviewModal.classList.add("active");
+      castStatusBox.style.display = "block";
+      castStatusBox.textContent = "Resuming interrupted ballot submission...";
+      submitBundle(existingPending).catch(function (err) {
+        castStatusBox.textContent = err.message;
+      });
+    }
+
+    if (finalSubmitBtn) {
+      finalSubmitBtn.addEventListener("click", async function () {
+        finalSubmitBtn.disabled = true;
+        finalSubmitBtn.textContent = "Sealing and Casting Ballot...";
+        if (castStatusBox) {
+          castStatusBox.style.display = "block";
+          castStatusBox.textContent = "Generating blind tokens and encrypting choices...";
+        }
+
+        try {
+          var pending = loadPending();
+          if (!pending) {
+            var built = [];
+            for (var i = 0; i < sections.length; i++) {
+              var sec = sections[i];
+              var posID = sec.getAttribute("data-position-id");
+              var modulusB64 = sec.getAttribute("data-rsa-modulus");
+              var sel = selections[posID];
+              var tokenBytes = window.ChaguziCrypto.randomTokenBytes();
+              var blind = await window.ChaguziCrypto.blindToken(modulusB64, tokenBytes);
+              var sealedB64 = await window.ChaguziCrypto.sealBallot(
+                electionPub,
+                electionID,
+                posID,
+                {
+                  position_id: posID,
+                  candidate_id: sel.abstain ? "" : sel.candidateID,
+                  abstain: Boolean(sel.abstain)
+                }
+              );
+              built.push({
+                positionID: posID,
+                modulusB64: modulusB64,
+                tokenB64: window.ChaguziCrypto.bytesToB64url(tokenBytes),
+                blindedMsgB64: blind.blindedMsgB64,
+                inv: blind.inv,
+                kLen: blind.kLen,
+                n: blind.n,
+                sealedB64: sealedB64
+              });
+            }
+            sessionStorage.setItem(storageKey, serializePending(built));
+            pending = loadPending();
+          }
+          await submitBundle(pending);
+        } catch (err) {
+          if (castStatusBox) {
+            castStatusBox.textContent = err.message || "Ballot submission failed. Retry.";
+          }
+          finalSubmitBtn.disabled = false;
+          finalSubmitBtn.textContent = "Retry Cast Ballot";
+        }
+      });
+    }
+
+    updateProgress();
+  });
+})();
