@@ -1,0 +1,151 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/service"
+	"github.com/ClayMichael2004/chaguzi/internal/storage"
+)
+
+templ VoterBallotPage(
+	meta PageMeta,
+	org domain.Tenant,
+	ballot service.PersonalizedBallot,
+	objStore storage.ObjectStore,
+) {
+	@Layout(meta) {
+		<div
+			id="ballotBooth"
+			data-org-slug={ org.Slug }
+			data-election-slug={ ballot.Election.Slug }
+			data-election-id={ ballot.Election.ID.String() }
+			data-election-pub={ ballot.ElectionPubB64 }
+		>
+			<div class="hero-banner" style="padding:24px;">
+				<div class="hero-top-row">
+					<div class="hero-tag-row">
+						<span class="hero-tag">{ org.Name }</span>
+						@StatusBadge(ballot.Election.Status)
+					</div>
+					<span style="font-size:0.84rem;color:var(--text-secondary);">
+						Eligible Positions: <strong>{ fmt.Sprintf("%d", len(ballot.Positions)) }</strong>
+					</span>
+				</div>
+				<div>
+					<h2 class="hero-title" style="font-size:1.5rem;">{ ballot.Election.Title } — Official Ballot</h2>
+					<p class="hero-desc">Select one option for each position you are eligible to vote in, then review and cast your sealed ballot.</p>
+				</div>
+			</div>
+
+			if ballot.Voter.TokenIssued {
+				<div class="alert-box info">
+					A ballot token has already been issued for your verification record. If your browser was interrupted mid-submission, wait a moment while it finishes automatically.
+				</div>
+			}
+
+			for _, ep := range ballot.Positions {
+				<div
+					class="category-section ballot-position-section"
+					data-position-id={ ep.Position.ID.String() }
+					data-position-title={ ep.Position.Title }
+					data-rsa-modulus={ ep.RSAModulusB64 }
+				>
+					<div class="section-header">
+						<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+							<span>{ ep.Position.Title }</span>
+							<span class="hero-tag">{ ep.Position.CategoryName }</span>
+							for _, tag := range ep.Position.RequiredTags {
+								<span class="badge-tag">{ tag }</span>
+							}
+						</div>
+						<span class="section-meta">Pick 1</span>
+					</div>
+					<div class="candidates-grid">
+						for _, cand := range ep.Candidates {
+							<div class="candidate-card" data-cand-id={ cand.ID.String() }>
+								<div class="candidate-photo-container">
+									if cand.PhotoKey != "" && objStore != nil {
+										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo"/>
+									} else {
+										<div class="candidate-photo-placeholder">{ initials(cand.FullName) }</div>
+									}
+								</div>
+								<div class="candidate-body">
+									<h3 class="candidate-name">{ cand.FullName }</h3>
+									<div class="candidate-dept">{ cand.Department }</div>
+									if cand.Motto != "" {
+										<p class="candidate-motto">"{ cand.Motto }"</p>
+									}
+									<button
+										type="button"
+										class="btn-vote"
+										data-select-cand="1"
+										data-pos-id={ ep.Position.ID.String() }
+										data-cand-id={ cand.ID.String() }
+										data-cand-name={ cand.FullName }
+									>
+										Select Candidate
+									</button>
+								</div>
+							</div>
+						}
+					</div>
+					if ep.Position.AllowAbstain {
+						<div class="abstain-row">
+							<span style="font-size:0.86rem;color:var(--text-secondary);">Prefer not to vote for any candidate in { ep.Position.Title }</span>
+							<button type="button" class="btn-sm-edit" data-select-abstain="1" data-pos-id={ ep.Position.ID.String() }>Abstain</button>
+						</div>
+					}
+				</div>
+			}
+
+			if len(ballot.Positions) == 0 {
+				@EmptyState("No Eligible Positions", "Your voter record does not match any restricted or open positions in this election.")
+			}
+
+			<!-- Sticky Bottom Review Bar -->
+			if len(ballot.Positions) > 0 {
+				<div class="ballot-bar">
+					<div class="ballot-bar-inner">
+						<span id="ballotProgressText" style="font-size:0.9rem;font-weight:600;">0 of { fmt.Sprintf("%d", len(ballot.Positions)) } positions selected</span>
+						<button type="button" id="openReviewBtn" class="btn-primary btn-accent btn-inline" disabled>Review & Cast Ballot</button>
+					</div>
+				</div>
+			}
+
+			<!-- Review & Confirm Modal -->
+			<div class="modal-overlay" id="reviewBallotModal">
+				<div class="modal-card">
+					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
+					<h3 class="modal-title">Review Your Ballot</h3>
+					<p class="modal-subtitle">Confirm your selections. Once cast, your ballot is sealed and cannot be modified.</p>
+					<div id="reviewSummaryList" style="border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:16px;"></div>
+					<div id="castStatusBanner" class="alert-box info" style="display:none;"></div>
+					<button type="button" id="confirmCastBallotBtn" class="btn-primary btn-accent">Confirm & Cast Anonymous Ballot</button>
+				</div>
+			</div>
+		</div>
+		<script src="/static/js/ballot-crypto.js" defer></script>
+		<script src="/static/js/ballot-booth.js" defer></script>
+	}
+}
+
+templ VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, receiptHash string) {
+	@Layout(meta) {
+		<div class="auth-wrap" style="max-width:520px;">
+			<div class="card-panel" style="padding:28px;text-align:center;">
+				<span class="badge-status COMPLETED" style="margin-bottom:12px;">Ballot Recorded</span>
+				<h2 style="font-size:1.3rem;font-weight:700;margin-bottom:8px;">Your Anonymous Ballot is Sealed</h2>
+				<p style="font-size:0.88rem;color:var(--text-secondary);margin-bottom:18px;line-height:1.5;">
+					Your vote for <strong>{ el.Title }</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.
+				</p>
+				<div style="text-align:left;margin-bottom:20px;">
+					<span style="font-size:0.75rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;">Ballot Vault Receipt Hash</span>
+					<div class="mono-hash" style="margin-top:4px;">{ receiptHash }</div>
+				</div>
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="btn-primary">Return to Election Portal</a>
+			</div>
+		</div>
+	}
+}
