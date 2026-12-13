@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -59,5 +61,32 @@ func TestLoadValidatesProviders(t *testing.T) {
 	t.Setenv("S3_BUCKET", "")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected error when S3 settings are missing")
+	}
+}
+
+func TestLoadDotEnvReadsMissingVarsWithoutOverwriting(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	content := "# comment\nCHAGUZI_TEST_DOTENV=from_file\nCHAGUZI_TEST_QUOTED=\"quoted val\"\nCHAGUZI_TEST_OVERRIDE=from_file\n"
+	if err := os.WriteFile(envPath, []byte(content), 0o600); err != nil {
+		t.Fatalf("write temp .env: %v", err)
+	}
+
+	t.Setenv("CHAGUZI_TEST_OVERRIDE", "from_env")
+	t.Cleanup(func() {
+		_ = os.Unsetenv("CHAGUZI_TEST_DOTENV")
+		_ = os.Unsetenv("CHAGUZI_TEST_QUOTED")
+	})
+
+	loadDotEnv(envPath)
+
+	if got := os.Getenv("CHAGUZI_TEST_DOTENV"); got != "from_file" {
+		t.Fatalf("expected CHAGUZI_TEST_DOTENV=from_file, got %q", got)
+	}
+	if got := os.Getenv("CHAGUZI_TEST_QUOTED"); got != "quoted val" {
+		t.Fatalf("expected unquoted value, got %q", got)
+	}
+	if got := os.Getenv("CHAGUZI_TEST_OVERRIDE"); got != "from_env" {
+		t.Fatalf("expected existing env var to take precedence, got %q", got)
 	}
 }
