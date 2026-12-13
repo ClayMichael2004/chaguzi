@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/base64"
 	"net"
 	"net/http"
 	"strings"
@@ -24,7 +25,8 @@ func render(w http.ResponseWriter, r *http.Request, status int, c templ.Componen
 }
 
 func setFlash(w http.ResponseWriter, kind, msg string, secure bool) {
-	val := kind + "|" + strings.ReplaceAll(msg, "\n", " ")
+	raw := kind + "|" + strings.ReplaceAll(msg, "\n", " ")
+	val := base64.RawURLEncoding.EncodeToString([]byte(raw))
 	http.SetCookie(w, &http.Cookie{
 		Name:     flashCookieName,
 		Value:    val,
@@ -50,7 +52,11 @@ func consumeFlash(w http.ResponseWriter, r *http.Request, secure bool) (string, 
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})
-	parts := strings.SplitN(c.Value, "|", 2)
+	decoded, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return "", ""
+	}
+	parts := strings.SplitN(string(decoded), "|", 2)
 	if len(parts) != 2 {
 		return "", ""
 	}
