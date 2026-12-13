@@ -1,0 +1,44 @@
+package db
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestLoadMigrationsOrderAndGuards(t *testing.T) {
+	migrations, err := LoadMigrations()
+	if err != nil {
+		t.Fatalf("LoadMigrations failed: %v", err)
+	}
+	expected := []string{
+		"001_core_tenants.sql",
+		"002_elections_ballot.sql",
+		"003_ballots_audit.sql",
+		"004_rls_and_guards.sql",
+	}
+	if len(migrations) != len(expected) {
+		t.Fatalf("expected %d migrations, got %d", len(expected), len(migrations))
+	}
+	for i, name := range expected {
+		if migrations[i].Name != name {
+			t.Fatalf("migration[%d] = %s, want %s", i, migrations[i].Name, name)
+		}
+		if strings.TrimSpace(migrations[i].SQL) == "" {
+			t.Fatalf("migration %s is empty", name)
+		}
+	}
+
+	rlsSQL := migrations[3].SQL
+	for _, mustHave := range []string{
+		"ENABLE ROW LEVEL SECURITY",
+		"FORCE ROW LEVEL SECURITY",
+		"trg_ballots_no_update_delete",
+		"trg_audit_logs_no_update_delete",
+		"trg_candidates_draft_only",
+		"trg_elections_lifecycle",
+	} {
+		if !strings.Contains(rlsSQL, mustHave) {
+			t.Fatalf("004_rls_and_guards.sql missing %q", mustHave)
+		}
+	}
+}
