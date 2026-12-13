@@ -50,13 +50,13 @@ func (m *memVoterTestRepo) FindOrCreateDomainVoter(_ context.Context, tenantID, 
 }
 
 type memTokenVaultTestRepo struct {
-	mu         sync.Mutex
-	elPub      string
-	elPrivEnc  []byte
-	posKeys    map[uuid.UUID]domain.PositionKey
-	voters     *memVoterTestRepo
-	issuances  map[string]map[uuid.UUID][]byte // key: voterID:posID -> hash -> sig
-	issHashes  map[string]string
+	mu        sync.Mutex
+	elPub     string
+	elPrivEnc []byte
+	posKeys   map[uuid.UUID]domain.PositionKey
+	voters    *memVoterTestRepo
+	issuances map[string]map[uuid.UUID][]byte
+	issHashes map[string]string
 }
 
 func (m *memTokenVaultTestRepo) GetElectionKeys(_ context.Context, _, _ uuid.UUID) (string, []byte, error) {
@@ -156,6 +156,7 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 	posOpenID := uuid.New()
 	posPwdID := uuid.New()
 	voterID := uuid.New()
+	lockoutVoterID := uuid.New()
 
 	elRepo := &memElectionLifecycleRepo{
 		el: domain.Election{ID: elID, TenantID: tenant.ID, Slug: "guild-2026", Title: "Guild 2026", Status: domain.StatusOpen, EligibilityMode: domain.EligibilityRollOnly},
@@ -176,7 +177,11 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 			voterID: {
 				ID: voterID, TenantID: tenant.ID, ElectionID: elID,
 				EmailHash: crypto.HashIdentifier(pepper, "alice@kabarak.ac.ke"),
-				Tags:      []string{"faculty:computing"}, // NOT group:pwd
+				Tags:      []string{"faculty:computing"},
+			},
+			lockoutVoterID: {
+				ID: lockoutVoterID, TenantID: tenant.ID, ElectionID: elID,
+				EmailHash: crypto.HashIdentifier(pepper, "bob@kabarak.ac.ke"),
 			},
 		},
 	}
@@ -215,7 +220,26 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatal("should not send OTP email to unlisted voter")
 	}
 
-	// 2. Registered voter receives OTP
+	// 2. OTP lockout after 5 invalid attempts MUST invalidate even the real code on attempt 6
+	chLockout, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "bob@kabarak.ac.ke", "10.0.0.3")
+	if err != nil {
+		t.Fatalf("RequestVoterOTP bob failed: %v", err)
+	}
+	bobMsg, _ := mail.Last()
+	badCode := "000000"
+	if bobMsg.Code == badCode {
+		badCode = "111111"
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := svc.VerifyVoterOTP(ctx, tenant.ID, elID, chLockout, badCode); err == nil {
+			t.Fatalf("attempt %d should have failed", i+1)
+		}
+	}
+	if _, err := svc.VerifyVoterOTP(ctx, tenant.ID, elID, chLockout, bobMsg.Code); err == nil {
+		t.Fatal("expected locked-out OTP challenge to reject valid code after 5 failed attempts")
+	}
+
+	// 3. Registered voter receives OTP and verifies
 	chValid, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "alice@kabarak.ac.ke", "10.0.0.2")
 	if err != nil {
 		t.Fatalf("RequestVoterOTP failed: %v", err)
@@ -224,21 +248,12 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 	if !ok {
 		t.Fatal("expected OTP email to be sent")
 	}
-
-	// Wrong OTP fails, correct OTP succeeds
-	wrongCode := "000000"
-	if msg.Code == wrongCode {
-		wrongCode = "111111"
-	}
-	if _, err := svc.VerifyVoterOTP(ctx, tenant.ID, elID, chValid, wrongCode); err == nil {
-		t.Fatal("expected wrong OTP to fail")
-	}
 	verifiedVoterID, err := svc.VerifyVoterOTP(ctx, tenant.ID, elID, chValid, msg.Code)
 	if err != nil || verifiedVoterID != voterID {
 		t.Fatalf("VerifyVoterOTP failed: %v", err)
 	}
 
-	// 3. Eligibility filtering: non-PWD voter sees only President, not PWD Rep
+	// 4. Eligibility filtering: non-PWD voter sees only President, not PWD Rep
 	ballot, err := svc.BuildPersonalizedBallot(ctx, tenant.ID, elID, verifiedVoterID)
 	if err != nil {
 		t.Fatalf("BuildPersonalizedBallot failed: %v", err)
@@ -247,7 +262,7 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatalf("expected only President position for non-PWD voter, got %d positions", len(ballot.Positions))
 	}
 
-	// 4. Attempting to request blind token for ineligible PWD position fails
+	// 5. Requesting blind token for ineligible PWD position fails
 	dummyBlinded := make([]byte, 256)
 	if _, err := svc.IssueBlindTokens(ctx, tenant.ID, elID, verifiedVoterID, []BlindTokenInput{
 		{PositionID: posPwdID, BlindedMsgB64: base64.RawURLEncoding.EncodeToString(dummyBlinded)},
@@ -255,7 +270,7 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatal("expected ineligible position token request to be rejected")
 	}
 
-	// 5. Full blind-token issuance, idempotent retry, cast, and double-cast prevention
+	// 6. Full blind-token issuance, idempotent retry, cast, and double-cast prevention
 	client, _ := blindrsa.NewClient(crypto.BlindVariant, &rsaPrivOpen.PublicKey)
 	tok := make([]byte, 32)
 	_, _ = rand.Read(tok)
@@ -270,7 +285,6 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatalf("IssueBlindTokens failed: %v", err)
 	}
 
-	// Idempotent retry with same blindedMsg succeeds
 	issuedRetry, err := svc.IssueBlindTokens(ctx, tenant.ID, elID, verifiedVoterID, []BlindTokenInput{
 		{PositionID: posOpenID, BlindedMsgB64: blindedB64},
 	})
@@ -278,7 +292,6 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatalf("expected idempotent retry to return same blind signature, err=%v", err)
 	}
 
-	// Different blindedMsg from same voter fails (prevents double-token minting)
 	otherBlinded := make([]byte, 256)
 	_, _ = rand.Read(otherBlinded)
 	if _, err := svc.IssueBlindTokens(ctx, tenant.ID, elID, verifiedVoterID, []BlindTokenInput{
@@ -287,13 +300,22 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatal("expected second distinct token request from same voter to fail")
 	}
 
-	// Unblind and cast anonymously
 	blindSigBytes, _ := base64.RawURLEncoding.DecodeString(issued1[0].BlindSigB64)
 	finalSig, err := client.Finalize(state, blindSigBytes)
 	if err != nil {
 		t.Fatalf("Finalize failed: %v", err)
 	}
 	sealed, _ := crypto.SealBallot(elPub, elID.String(), posOpenID.String(), []byte(`{"position_id":"p","candidate_id":"c","abstain":false}`))
+
+	// Cross-position replay: valid token signed for posOpenID submitted under posPwdID MUST fail
+	if _, err := svc.CastAnonymousBallot(ctx, tenant.ID, elID, []AnonymousCastItem{{
+		PositionID:      posPwdID,
+		TokenB64:        base64.RawURLEncoding.EncodeToString(tok),
+		SignatureB64:    base64.RawURLEncoding.EncodeToString(finalSig),
+		SealedBallotB64: base64.RawURLEncoding.EncodeToString(sealed),
+	}}); err == nil {
+		t.Fatal("expected cross-position blind signature replay on cast to fail")
+	}
 
 	castItems := []AnonymousCastItem{{
 		PositionID:      posOpenID,
@@ -309,5 +331,11 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 	// Replaying the same unblinded token fails
 	if _, err := svc.CastAnonymousBallot(ctx, tenant.ID, elID, castItems); err == nil {
 		t.Fatal("expected replay of cast ballot token to fail")
+	}
+
+	// Casting after election closes fails
+	elRepo.el.Status = domain.StatusClosed
+	if _, err := svc.CastAnonymousBallot(ctx, tenant.ID, elID, castItems); err == nil {
+		t.Fatal("expected cast after election CLOSED to fail")
 	}
 }

@@ -31,6 +31,8 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 	ts := NewTenantStore(pool)
 	es := NewElectionStore(pool)
 	bcs := NewBallotConfigStore(pool)
+	bs := NewBallotStore(pool)
+	as := NewAuditStore(pool)
 
 	suffix := uuid.NewString()[:8]
 	t1, _, err := ts.CreateOrganizationWithOwner(ctx, "school-a-"+suffix, "School A", "a.edu", "Owner A", "owner@a.edu", "hash")
@@ -47,7 +49,7 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		t.Fatalf("create election: %v", err)
 	}
 
-	// Cross-tenant RLS read check: tenant B must see 0 elections when querying inside WithTenantTx(t2.ID)
+	// Cross-tenant RLS read check
 	listB, err := es.ListElections(ctx, t2.ID)
 	if err != nil {
 		t.Fatalf("list elections for tenant B: %v", err)
@@ -56,17 +58,46 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		t.Fatalf("RLS breach: tenant B saw %d elections from tenant A", len(listB))
 	}
 
-	// Draft config works, then LOCKED blocks edits via DB trigger
-	if _, err := bcs.CreateCategory(ctx, t1.ID, e1.ID, "Executive", "", 0); err != nil {
+	cat, err := bcs.CreateCategory(ctx, t1.ID, e1.ID, "Executive", "", 0)
+	if err != nil {
 		t.Fatalf("create category in DRAFT: %v", err)
 	}
-	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE elections SET status = 'LOCKED' WHERE id = $1`, e1.ID)
-		return err
-	}); err != nil {
+	pos, err := bcs.CreatePosition(ctx, t1.ID, e1.ID, cat.ID, "President", "", 1, true, true, nil, 0)
+	if err != nil {
+		t.Fatalf("create position in DRAFT: %v", err)
+	}
+
+	// Lock election -> backward transition LOCKED -> DRAFT MUST fail, late category MUST fail
+	if err := es.TransitionLocked(ctx, t1.ID, e1.ID, "rollhash"); err != nil {
 		t.Fatalf("lock election: %v", err)
+	}
+	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE elections SET status = 'DRAFT' WHERE id = $1`, e1.ID)
+		return err
+	}); err == nil {
+		t.Fatal("expected DB trigger to block backward transition LOCKED -> DRAFT")
 	}
 	if _, err := bcs.CreateCategory(ctx, t1.ID, e1.ID, "Late Category", "", 1); err == nil {
 		t.Fatal("expected DB trigger to block category creation after DRAFT")
+	}
+
+	// Ballot append-only check
+	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher")}}); err != nil {
+		t.Fatalf("insert ballot: %v", err)
+	}
+	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM ballots WHERE election_id = $1`, e1.ID)
+		return err
+	}); err == nil {
+		t.Fatal("expected DB trigger to block DELETE FROM ballots")
+	}
+
+	// Audit log append-only check
+	_ = as.Append(ctx, t1.ID, &e1.ID, nil, "system", "TEST_EVENT", map[string]any{"k": "v"})
+	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE audit_logs SET action = 'FORGED' WHERE tenant_id = $1`, t1.ID)
+		return err
+	}); err == nil {
+		t.Fatal("expected DB trigger to block UPDATE on audit_logs")
 	}
 }
