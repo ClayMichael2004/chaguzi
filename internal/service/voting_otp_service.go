@@ -1,0 +1,286 @@
+package service
+
+import (
+	"context"
+	crand "crypto/rand"
+	"encoding/json"
+	"errors"
+	"math/big"
+	"strings"
+	"time"
+
+	"github.com/ClayMichael2004/chaguzi/internal/cache"
+	"github.com/ClayMichael2004/chaguzi/internal/crypto"
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/mailer"
+	"github.com/ClayMichael2004/chaguzi/internal/store"
+	"github.com/google/uuid"
+)
+
+const (
+	voterOTPTTL        = 10 * time.Minute
+	voterMaxOTPAttempt = 5
+)
+
+type VoterRepository interface {
+	FindByEmailHash(ctx context.Context, tenantID, electionID uuid.UUID, emailHash string) (domain.Voter, error)
+	FindByID(ctx context.Context, tenantID, electionID, voterID uuid.UUID) (domain.Voter, error)
+	FindOrCreateDomainVoter(ctx context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain string) (domain.Voter, error)
+}
+
+type TokenVaultRepository interface {
+	GetElectionKeys(ctx context.Context, tenantID, electionID uuid.UUID) (pubB64 string, privEnc []byte, err error)
+	ListPositionKeys(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.PositionKey, error)
+	GetPositionKey(ctx context.Context, tenantID, electionID, positionID uuid.UUID) (domain.PositionKey, error)
+	IssueTokensIdempotent(ctx context.Context, tenantID, electionID, voterID uuid.UUID, reqs []store.BlindIssueRequest, signFn func(positionID uuid.UUID, blindedMsg []byte) ([]byte, error)) ([]store.BlindIssueResult, error)
+}
+
+type BallotBoxRepository interface {
+	InsertBallots(ctx context.Context, tenantID, electionID uuid.UUID, items []store.BallotCastItem) error
+}
+
+type voterOTPRecord struct {
+	TenantID   uuid.UUID `json:"t"`
+	ElectionID uuid.UUID `json:"e"`
+	VoterID    uuid.UUID `json:"v"`
+	CodeHash   string    `json:"h"`
+	Attempts   int       `json:"a"`
+}
+
+type EligiblePosition struct {
+	Position      domain.Position
+	Candidates    []domain.Candidate
+	RSAModulusB64 string
+}
+
+type PersonalizedBallot struct {
+	Election      domain.Election
+	Voter         domain.Voter
+	ElectionPubB64 string
+	Positions     []EligiblePosition
+}
+
+type VotingService struct {
+	elections ElectionRepo
+	config    BallotConfigReader
+	voters    VoterRepository
+	tokens    TokenVaultRepository
+	ballots   BallotBoxRepository
+	cache     cache.Store
+	limiter   *cache.RateLimiter
+	mailer    mailer.Sender
+	kek       []byte
+	otpPepper []byte
+}
+
+func NewVotingService(
+	elections ElectionRepo,
+	cfg BallotConfigReader,
+	voters VoterRepository,
+	tokens TokenVaultRepository,
+	ballots BallotBoxRepository,
+	c cache.Store,
+	mail mailer.Sender,
+	kek, otpPepper []byte,
+) *VotingService {
+	return &VotingService{
+		elections: elections,
+		config:    cfg,
+		voters:    voters,
+		tokens:    tokens,
+		ballots:   ballots,
+		cache:     c,
+		limiter:   cache.NewRateLimiter(c),
+		mailer:    mail,
+		kek:       kek,
+		otpPepper: otpPepper,
+	}
+}
+
+// RequestVoterOTP checks eligibility without leaking voter roll membership (anti-enumeration),
+// enforces per-IP and per-email rate limits, stores a hashed 6-digit OTP, and returns an opaque challenge ID.
+func (s *VotingService) RequestVoterOTP(
+	ctx context.Context,
+	tenant domain.Tenant,
+	election domain.Election,
+	rawEmail, clientIP string,
+) (challengeID string, err error) {
+	if election.Status != domain.StatusOpen {
+		return "", errors.New("voting is not currently open for this election")
+	}
+	email, err := mailer.ValidateEmail(rawEmail)
+	if err != nil {
+		return "", errors.New("enter a valid email address")
+	}
+
+	if allowed, _, _ := s.limiter.Allow(ctx, "voter_otp_ip", clientIP, 20, 5*time.Minute); !allowed {
+		return "", errors.New("too many verification requests from your network; wait a few minutes")
+	}
+	emailHash := crypto.HashIdentifier(s.otpPepper, email)
+	if allowed, _, _ := s.limiter.Allow(ctx, "voter_otp_email", tenant.ID.String()+":"+emailHash, 4, 10*time.Minute); !allowed {
+		return "", errors.New("too many verification codes sent to this address; wait a few minutes")
+	}
+
+	challengeID, err = crypto.RandomTokenHex(24)
+	if err != nil {
+		return "", err
+	}
+
+	// Verify domain requirement if DOMAIN_ONLY or HYBRID
+	if election.EligibilityMode == domain.EligibilityDomainOnly || election.EligibilityMode == domain.EligibilityHybrid {
+		if tenant.AllowedEmailDomain == "" || store.EmailDomain(email) != strings.ToLower(tenant.AllowedEmailDomain) {
+			// Anti-enumeration: return opaque challenge ID without sending email
+			return challengeID, nil
+		}
+	}
+
+	var voter domain.Voter
+	if election.EligibilityMode == domain.EligibilityDomainOnly {
+		voter, err = s.voters.FindOrCreateDomainVoter(ctx, tenant.ID, election.ID, emailHash, email)
+	} else {
+		voter, err = s.voters.FindByEmailHash(ctx, tenant.ID, election.ID, emailHash)
+	}
+	if err != nil || voter.TokenIssued {
+		// Anti-enumeration: do not disclose whether email is absent or already voted
+		return challengeID, nil
+	}
+
+	code, err := crypto.GenerateOTP()
+	if err != nil {
+		return "", err
+	}
+	scope := "voterotp:" + tenant.ID.String() + ":" + election.ID.String() + ":" + voter.ID.String()
+	rec := voterOTPRecord{
+		TenantID:   tenant.ID,
+		ElectionID: election.ID,
+		VoterID:    voter.ID,
+		CodeHash:   crypto.HashOTP(s.otpPepper, scope, code),
+	}
+	raw, _ := json.Marshal(rec)
+	if err := s.cache.Set(ctx, "otp:voter:"+challengeID, string(raw), voterOTPTTL); err != nil {
+		return "", err
+	}
+
+	_ = s.mailer.SendOTP(ctx, mailer.OTPMessage{
+		To:        email,
+		OrgName:   tenant.Name,
+		Purpose:   election.Title + " Verification Code",
+		Code:      code,
+		ExpiresIn: "10 minutes",
+	})
+	return challengeID, nil
+}
+
+// VerifyVoterOTP verifies the 6-digit code in constant time and enforces max 5 attempts.
+func (s *VotingService) VerifyVoterOTP(ctx context.Context, tenantID, electionID uuid.UUID, challengeID, inputCode string) (uuid.UUID, error) {
+	if challengeID == "" {
+		return uuid.Nil, errors.New("verification session expired")
+	}
+	cacheKey := "otp:voter:" + challengeID
+	raw, err := s.cache.Get(ctx, cacheKey)
+	if err != nil {
+		return uuid.Nil, errors.New("invalid or expired verification code")
+	}
+	var rec voterOTPRecord
+	if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+		return uuid.Nil, errors.New("invalid verification record")
+	}
+	if rec.TenantID != tenantID || rec.ElectionID != electionID {
+		return uuid.Nil, errors.New("verification session does not match this election")
+	}
+
+	scope := "voterotp:" + tenantID.String() + ":" + electionID.String() + ":" + rec.VoterID.String()
+	if !crypto.VerifyOTP(s.otpPepper, scope, inputCode, rec.CodeHash) {
+		rec.Attempts++
+		if rec.Attempts >= voterMaxOTPAttempt {
+			_ = s.cache.Del(ctx, cacheKey)
+			return uuid.Nil, errors.New("too many invalid attempts; request a new verification code")
+		}
+		updated, _ := json.Marshal(rec)
+		_ = s.cache.Set(ctx, cacheKey, string(updated), voterOTPTTL)
+		return uuid.Nil, errors.New("invalid verification code")
+	}
+
+	_ = s.cache.Del(ctx, cacheKey)
+	return rec.VoterID, nil
+}
+
+// BuildPersonalizedBallot filters positions by voter-roll tags, attaches per-position RSA public moduli,
+// and shuffles candidate order when enabled.
+func (s *VotingService) BuildPersonalizedBallot(ctx context.Context, tenantID, electionID, voterID uuid.UUID) (PersonalizedBallot, error) {
+	el, err := s.elections.GetElectionByID(ctx, tenantID, electionID)
+	if err != nil {
+		return PersonalizedBallot{}, err
+	}
+	if el.Status != domain.StatusOpen {
+		return PersonalizedBallot{}, errors.New("election is not open")
+	}
+	voter, err := s.voters.FindByID(ctx, tenantID, electionID, voterID)
+	if err != nil {
+		return PersonalizedBallot{}, err
+	}
+
+	pubB64, _, err := s.tokens.GetElectionKeys(ctx, tenantID, electionID)
+	if err != nil {
+		return PersonalizedBallot{}, err
+	}
+	positions, err := s.config.ListPositions(ctx, tenantID, electionID)
+	if err != nil {
+		return PersonalizedBallot{}, err
+	}
+	candidates, err := s.config.ListCandidates(ctx, tenantID, electionID)
+	if err != nil {
+		return PersonalizedBallot{}, err
+	}
+	posKeys, err := s.tokens.ListPositionKeys(ctx, tenantID, electionID)
+	if err != nil {
+		return PersonalizedBallot{}, err
+	}
+
+	keyByPos := make(map[uuid.UUID]string, len(posKeys))
+	for _, pk := range posKeys {
+		pub, err := crypto.ParseRSAPublicKeyDER(pk.RSAPublicDER)
+		if err == nil {
+			keyByPos[pk.PositionID] = crypto.RSAPublicModulusB64(pub)
+		}
+	}
+
+	candsByPos := make(map[uuid.UUID][]domain.Candidate)
+	for _, c := range candidates {
+		candsByPos[c.PositionID] = append(candsByPos[c.PositionID], c)
+	}
+
+	var eligible []EligiblePosition
+	for _, p := range positions {
+		if !domain.VoterEligibleForPosition(voter.Tags, p.RequiredTags) {
+			continue
+		}
+		list := append([]domain.Candidate(nil), candsByPos[p.ID]...)
+		if p.RandomizeOrder && len(list) > 1 {
+			shuffleCandidates(list)
+		}
+		eligible = append(eligible, EligiblePosition{
+			Position:      p,
+			Candidates:    list,
+			RSAModulusB64: keyByPos[p.ID],
+		})
+	}
+
+	return PersonalizedBallot{
+		Election:       el,
+		Voter:          voter,
+		ElectionPubB64: pubB64,
+		Positions:      eligible,
+	}, nil
+}
+
+func shuffleCandidates(items []domain.Candidate) {
+	for i := len(items) - 1; i > 0; i-- {
+		jBig, err := crand.Int(crand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			continue
+		}
+		j := int(jBig.Int64())
+		items[i], items[j] = items[j], items[i]
+	}
+}
