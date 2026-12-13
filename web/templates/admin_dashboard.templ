@@ -1,0 +1,406 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+)
+
+type ElectionSummary struct {
+	Election      domain.Election
+	EligibleCount int
+	TurnoutCount  int
+}
+
+func (s ElectionSummary) TurnoutPct() string {
+	if s.EligibleCount <= 0 {
+		return "0.0%"
+	}
+	return fmt.Sprintf("%.1f%%", float64(s.TurnoutCount)*100.0/float64(s.EligibleCount))
+}
+
+templ AdminDashboardPage(
+	meta PageMeta,
+	org domain.Tenant,
+	adminUser domain.OrgUser,
+	avatarURL string,
+	elections []ElectionSummary,
+	active *ElectionSummary,
+) {
+	@Layout(meta) {
+		<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:16px;">
+			<div>
+				<h2 style="font-size:1.4rem;font-weight:700;">Admin Control Panel</h2>
+				<p style="color:var(--text-secondary);font-size:0.88rem;">Manage elections, ballot positions, eligible voter rolls, and certification.</p>
+			</div>
+			if adminUser.Role.CanManageElections() {
+				<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+					<button type="button" class="nav-btn" data-modal-open="createElectionModal">New Election</button>
+					if active != nil && active.Election.Status == domain.StatusCertified {
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results.pdf") } class="cat-pill active">Export Certified PDF</a>
+					}
+				</div>
+			}
+		</div>
+
+		<!-- Read-Only Admin Profile Bar -->
+		<div class="card-panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+			<div style="display:flex;align-items:center;gap:16px;">
+				if avatarURL != "" {
+					<img src={ avatarURL } alt={ adminUser.FullName } style="width:54px;height:54px;border-radius:50%;object-fit:cover;border:1px solid var(--border);"/>
+				} else {
+					<div style="width:54px;height:54px;border-radius:50%;background:#f4f4f5;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--text-secondary);">
+						{ initials(adminUser.FullName) }
+					</div>
+				}
+				<div>
+					<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+						<h3 style="font-size:1.1rem;font-weight:700;">{ adminUser.FullName }</h3>
+						<span class="badge-status COMPLETED">{ string(adminUser.Role) }</span>
+					</div>
+					<p style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">
+						Email: <strong>{ adminUser.Email }</strong> - Domain: <strong>
+							if org.AllowedEmailDomain != "" {
+								{ org.AllowedEmailDomain }
+							} else {
+								Any (Roll Verified)
+							}
+						</strong>
+					</p>
+				</div>
+			</div>
+			<button type="button" class="cat-pill active" data-modal-open="editProfileModal">Edit Profile</button>
+		</div>
+
+		<!-- Election Switcher -->
+		if len(elections) > 0 {
+			<div class="card-panel">
+				<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+					<h3 style="font-size:1.05rem;font-weight:700;">Organization Elections</h3>
+					<span style="font-size:0.8rem;color:var(--text-secondary);">Select an election to configure or oversee</span>
+				</div>
+				<div class="category-pills" style="margin-bottom:0;">
+					for _, item := range elections {
+						<a
+							href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + item.Election.ID.String()) }
+							class={ electionPillClass(active != nil && active.Election.ID == item.Election.ID) }
+						>
+							{ item.Election.Title } ({ string(item.Election.Status) })
+						</a>
+					}
+				</div>
+			</div>
+		}
+
+		if active != nil {
+			<!-- 4-Card Stats Overview (Zero Live Vote Counts) -->
+			<div class="stats-row">
+				<div class="stat-card">
+					<div class="stat-label">Eligible Voters</div>
+					<div class="stat-value">{ fmt.Sprintf("%d", active.EligibleCount) }</div>
+				</div>
+				<div class="stat-card">
+					<div class="stat-label">Ballots Issued</div>
+					<div class="stat-value">{ fmt.Sprintf("%d", active.TurnoutCount) }</div>
+				</div>
+				<div class="stat-card">
+					<div class="stat-label">Voter Turnout</div>
+					<div class="stat-value" style="color:var(--accent);">{ active.TurnoutPct() }</div>
+				</div>
+				<div class="stat-card">
+					<div class="stat-label">Election State</div>
+					<div class="stat-value" style="font-size:1.1rem;margin-top:8px;">
+						@StatusBadge(active.Election.Status)
+						if active.Election.IsSandbox {
+							{ " " }
+							@SandboxBadge()
+						}
+					</div>
+				</div>
+			</div>
+
+			<!-- Lifecycle & Public Link Panel -->
+			<div class="card-panel">
+				<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
+					<div>
+						<h3 style="font-size:1.05rem;font-weight:700;">{ active.Election.Title }</h3>
+						<p style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">
+							Voter Portal: <code>/o/{ org.Slug }/e/{ active.Election.Slug }</code>
+						</p>
+					</div>
+					<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/builder") } class="cat-pill active">
+							if active.Election.Status == domain.StatusDraft {
+								Configure Ballot & Roll
+							} else {
+								View Locked Ballot & Roll
+							}
+						</a>
+						if adminUser.Role.CanManageElections() {
+							if active.Election.Status == domain.StatusDraft {
+								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/lock") } method="POST" data-confirm-title="Lock Election" data-confirm-message="Locking freezes categories, positions, candidates, and the voter roll and generates cryptographic keys. This cannot be undone.">
+									@CSRFField()
+									<button type="submit" class="btn-primary btn-inline">Lock & Generate Keys</button>
+								</form>
+							} else if active.Election.Status == domain.StatusLocked {
+								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/open") } method="POST" data-confirm-title="Open Polls" data-confirm-message="Open voting now for eligible voters?">
+									@CSRFField()
+									<button type="submit" class="btn-primary btn-accent btn-inline">Open Polls</button>
+								</form>
+							} else if active.Election.Status == domain.StatusOpen {
+								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/close") } method="POST" data-confirm-title="Close Polls" data-confirm-message="Closing polls immediately destroys blind-signing keys so no further ballots can ever be minted.">
+									@CSRFField()
+									<button type="submit" class="btn-primary btn-danger btn-inline">Close Polls</button>
+								</form>
+							} else if active.Election.Status == domain.StatusClosed {
+								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/certify") } method="POST" data-confirm-title="Certify Results" data-confirm-message="Decrypt sealed ballots, compute shuffled tallies, and publish official certified results?">
+									@CSRFField()
+									<button type="submit" class="btn-primary btn-accent btn-inline">Decrypt & Certify</button>
+								</form>
+							} else if active.Election.Status == domain.StatusCertified {
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results") } class="nav-btn">View Certified Results</a>
+							}
+						}
+					</div>
+				</div>
+				if active.Election.VoterRollHash != "" {
+					<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+						<span style="font-size:0.76rem;color:var(--text-secondary);font-weight:600;text-transform:uppercase;">Frozen Voter Roll SHA-256 Commitment:</span>
+						<div class="mono-hash" style="margin-top:4px;">{ active.Election.VoterRollHash }</div>
+					</div>
+				}
+			</div>
+
+			<!-- Read-Only Election Settings Card -->
+			<div class="card-panel">
+				<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
+					<div>
+						<h3 style="font-size:1.05rem;font-weight:700;">Election & Privacy Settings</h3>
+						<p style="font-size:0.8rem;color:var(--text-secondary);">
+							if active.Election.Status == domain.StatusDraft {
+								Read-only view. Unlock via Edit Settings while in DRAFT.
+							} else {
+								Settings are permanently locked for election integrity.
+							}
+						</p>
+					</div>
+					if adminUser.Role.CanManageElections() && active.Election.Status == domain.StatusDraft {
+						<button type="button" class="cat-pill active" data-modal-open="editSettingsModal">Edit Settings</button>
+					}
+				</div>
+				<div class="readonly-grid">
+					<div>
+						<span style="font-size:0.76rem;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Eligibility Mode</span>
+						<div style="font-size:0.95rem;font-weight:700;margin-top:2px;">{ string(active.Election.EligibilityMode) }</div>
+					</div>
+					<div>
+						<span style="font-size:0.76rem;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">PII Retention</span>
+						<div style="font-size:0.95rem;font-weight:700;margin-top:2px;">{ fmt.Sprintf("%d days after certification", active.Election.PIIRetentionDays) }</div>
+					</div>
+					<div>
+						<span style="font-size:0.76rem;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Organization</span>
+						<div style="font-size:0.95rem;font-weight:600;margin-top:2px;">{ org.Name }</div>
+					</div>
+					<div>
+						<span style="font-size:0.76rem;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Election Slug</span>
+						<div style="font-size:0.95rem;font-weight:600;margin-top:2px;">{ active.Election.Slug }</div>
+					</div>
+				</div>
+			</div>
+		} else {
+			@EmptyState("No Elections Yet", "Create your first institutional election or a sandbox test election to configure positions and import voters.")
+		}
+
+		<!-- Edit Profile Modal -->
+		<div class="modal-overlay" id="editProfileModal">
+			<div class="modal-card">
+				<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
+				<h3 class="modal-title">Edit Profile</h3>
+				<p class="modal-subtitle">Update your account details and avatar.</p>
+				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/profile") } method="POST" enctype="multipart/form-data">
+					@CSRFField()
+					<div class="form-group">
+						<label for="prof_name">Full Name</label>
+						<input type="text" id="prof_name" name="full_name" value={ adminUser.FullName } class="form-control" required/>
+					</div>
+					<div class="form-group">
+						<label for="prof_email">Email Address</label>
+						<input type="email" id="prof_email" name="email" value={ adminUser.Email } class="form-control" required/>
+					</div>
+					<div class="form-group">
+						<label for="prof_pw">New Password (optional)</label>
+						<input type="password" id="prof_pw" name="password" placeholder="Leave blank to keep current" minlength="8" class="form-control"/>
+					</div>
+					<div class="form-group">
+						<label for="prof_avatar">Avatar Photo</label>
+						<input type="file" id="prof_avatar" name="avatar" accept="image/jpeg,image/png" class="form-control"/>
+					</div>
+					<button type="submit" class="btn-primary">Save Changes</button>
+				</form>
+			</div>
+		</div>
+
+		if adminUser.Role.CanManageElections() {
+			<!-- Create Election Modal -->
+			<div class="modal-overlay" id="createElectionModal">
+				<div class="modal-card">
+					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
+					<h3 class="modal-title">Create New Election</h3>
+					<p class="modal-subtitle">Starts in DRAFT so you can configure posts, candidates, and voters.</p>
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections") } method="POST">
+						@CSRFField()
+						<div class="form-group">
+							<label for="el_title">Election Title</label>
+							<input type="text" id="el_title" name="title" placeholder="e.g. 2026 Student Council Elections" class="form-control" required/>
+						</div>
+						<div class="form-group">
+							<label for="el_slug">Election URL Slug</label>
+							<input type="text" id="el_slug" name="slug" placeholder="e.g. guild-2026" pattern="[a-z0-9][a-z0-9-]{1,60}[a-z0-9]" class="form-control" required/>
+						</div>
+						<div class="form-group">
+							<label for="el_desc">Description</label>
+							<input type="text" id="el_desc" name="description" placeholder="Official annual student leadership ballot" class="form-control"/>
+						</div>
+						<div class="form-group">
+							<label for="el_mode">Voter Eligibility Mode</label>
+							<select id="el_mode" name="eligibility_mode" class="form-control">
+								<option value="ROLL_ONLY">Voter Roll Whitelist Only (Recommended)</option>
+								<option value="HYBRID">Voter Roll + Official Email Domain</option>
+								<option value="DOMAIN_ONLY">Official Email Domain Only</option>
+							</select>
+						</div>
+						<div class="form-group">
+							<label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+								<input type="checkbox" name="is_sandbox" value="1"/>
+								Mark as Sandbox Test Election
+							</label>
+						</div>
+						<button type="submit" class="btn-primary btn-accent">Create Election</button>
+					</form>
+				</div>
+			</div>
+
+			if active != nil && active.Election.Status == domain.StatusDraft {
+				<!-- Edit Settings Modal -->
+				<div class="modal-overlay" id="editSettingsModal">
+					<div class="modal-card">
+						<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
+						<h3 class="modal-title">Edit Election Settings</h3>
+						<p class="modal-subtitle">Changes are only allowed before locking.</p>
+						<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/settings") } method="POST">
+							@CSRFField()
+							<div class="form-group">
+								<label for="set_title">Election Title</label>
+								<input type="text" id="set_title" name="title" value={ active.Election.Title } class="form-control" required/>
+							</div>
+							<div class="form-group">
+								<label for="set_desc">Description</label>
+								<input type="text" id="set_desc" name="description" value={ active.Election.Description } class="form-control"/>
+							</div>
+							<div class="form-group">
+								<label for="set_mode">Eligibility Mode</label>
+								<select id="set_mode" name="eligibility_mode" class="form-control">
+									<option value="ROLL_ONLY" selected?={ active.Election.EligibilityMode == domain.EligibilityRollOnly }>Voter Roll Whitelist Only</option>
+									<option value="HYBRID" selected?={ active.Election.EligibilityMode == domain.EligibilityHybrid }>Voter Roll + Official Email Domain</option>
+									<option value="DOMAIN_ONLY" selected?={ active.Election.EligibilityMode == domain.EligibilityDomainOnly }>Official Email Domain Only</option>
+								</select>
+							</div>
+							<div class="form-group">
+								<label for="set_ret">Auto-Purge Voter PII After (Days)</label>
+								<input type="number" id="set_ret" name="pii_retention_days" value={ fmt.Sprintf("%d", active.Election.PIIRetentionDays) } min="1" max="3650" class="form-control" required/>
+							</div>
+							<button type="submit" class="btn-primary">Save Settings</button>
+						</form>
+					</div>
+				</div>
+			}
+		}
+	}
+}
+
+templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUser, members []domain.OrgUser) {
+	@Layout(meta) {
+		<div style="margin-bottom:24px;">
+			<h2 style="font-size:1.4rem;font-weight:700;">Organization Team & Roles</h2>
+			<p style="color:var(--text-secondary);font-size:0.88rem;">Separate duties between organization owners, returning officers, and read-only observers.</p>
+		</div>
+		<div class="two-col-grid">
+			<div class="card-panel">
+				<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:14px;">Invite Team Member</h3>
+				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/team/invite") } method="POST">
+					@CSRFField()
+					<div class="form-group">
+						<label for="inv_email">Email Address</label>
+						<input type="email" id="inv_email" name="email" class="form-control" placeholder="officer@school.ac.ke" required/>
+					</div>
+					<div class="form-group">
+						<label for="inv_role">Role</label>
+						<select id="inv_role" name="role" class="form-control">
+							<option value="returning_officer">Returning Officer (Manage & Certify Elections)</option>
+							<option value="observer">Observer (Read-Only Audit & Roll Hash)</option>
+							<option value="owner">Organization Owner (Full Org + Team Control)</option>
+						</select>
+					</div>
+					<button type="submit" class="btn-primary btn-accent">Generate Invitation Link</button>
+				</form>
+			</div>
+			<div class="card-panel">
+				<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:14px;">Current Members</h3>
+				<div class="table-responsive">
+					<table class="table-custom">
+						<thead>
+							<tr>
+								<th>Name</th>
+								<th>Email</th>
+								<th>Role</th>
+								<th>Action</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, m := range members {
+								<tr>
+									<td><strong>{ m.FullName }</strong></td>
+									<td>{ m.Email }</td>
+									<td><span class="badge-status COMPLETED">{ string(m.Role) }</span></td>
+									<td>
+										if m.ID != currentAdmin.ID {
+											<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/team/" + m.ID.String() + "/role") } method="POST" style="display:flex;gap:6px;align-items:center;">
+												@CSRFField()
+												<select name="role" class="form-control" style="padding:4px 8px;font-size:0.78rem;width:auto;">
+													<option value="owner" selected?={ m.Role == domain.RoleOwner }>owner</option>
+													<option value="returning_officer" selected?={ m.Role == domain.RoleReturningOfficer }>returning_officer</option>
+													<option value="observer" selected?={ m.Role == domain.RoleObserver }>observer</option>
+												</select>
+												<input type="hidden" name="is_active" value="true"/>
+												<button type="submit" class="btn-sm-edit">Save</button>
+											</form>
+										} else {
+											<span style="font-size:0.78rem;color:var(--text-secondary);">Current User</span>
+										}
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	}
+}
+
+func electionPillClass(active bool) string {
+	if active {
+		return "cat-pill active"
+	}
+	return "cat-pill"
+}
+
+func initials(name string) string {
+	if len(name) == 0 {
+		return "AD"
+	}
+	if len(name) == 1 {
+		return name
+	}
+	return name[:2]
+}

@@ -119,3 +119,71 @@ func (s *ElectionStore) UpdateDraftSettings(ctx context.Context, tenantID, elect
 		return nil
 	})
 }
+
+func (s *ElectionStore) TransitionLocked(ctx context.Context, tenantID, electionID uuid.UUID, rollHash string) error {
+	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE elections
+			SET status = 'LOCKED', voter_roll_hash = $3, locked_at = NOW(), updated_at = NOW()
+			WHERE tenant_id = $1 AND id = $2 AND status = 'DRAFT'
+		`, tenantID, electionID, rollHash)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errors.New("election must be in DRAFT to lock")
+		}
+		return nil
+	})
+}
+
+func (s *ElectionStore) TransitionOpen(ctx context.Context, tenantID, electionID uuid.UUID) error {
+	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE elections
+			SET status = 'OPEN', opened_at = NOW(), updated_at = NOW()
+			WHERE tenant_id = $1 AND id = $2 AND status = 'LOCKED'
+		`, tenantID, electionID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errors.New("election must be LOCKED to open")
+		}
+		return nil
+	})
+}
+
+func (s *ElectionStore) TransitionClosed(ctx context.Context, tenantID, electionID uuid.UUID) error {
+	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE elections
+			SET status = 'CLOSED', closed_at = NOW(), updated_at = NOW()
+			WHERE tenant_id = $1 AND id = $2 AND status = 'OPEN'
+		`, tenantID, electionID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errors.New("election must be OPEN to close")
+		}
+		return nil
+	})
+}
+
+func (s *ElectionStore) TransitionCertified(ctx context.Context, tenantID, electionID uuid.UUID) error {
+	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE elections
+			SET status = 'CERTIFIED', certified_at = NOW(), updated_at = NOW()
+			WHERE tenant_id = $1 AND id = $2 AND status = 'CLOSED'
+		`, tenantID, electionID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errors.New("election must be CLOSED to certify")
+		}
+		return nil
+	})
+}
