@@ -1,0 +1,152 @@
+package handler
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/ClayMichael2004/chaguzi/internal/cache"
+	"github.com/ClayMichael2004/chaguzi/internal/config"
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/mailer"
+	"github.com/ClayMichael2004/chaguzi/internal/middleware"
+	"github.com/ClayMichael2004/chaguzi/internal/service"
+	"github.com/ClayMichael2004/chaguzi/internal/storage"
+	"github.com/ClayMichael2004/chaguzi/internal/store"
+	"github.com/ClayMichael2004/chaguzi/web"
+)
+
+type RouterDeps struct {
+	Config        *config.Config
+	Cache         cache.Store
+	Mailer        mailer.Sender
+	Storage       storage.ObjectStore
+	TenantStore   *store.TenantStore
+	ElectionStore *store.ElectionStore
+	BallotStore   *store.BallotConfigStore
+	VoterStore    *store.VoterStore
+	TokenStore    *store.TokenStore
+	BoxStore      *store.BallotStore
+	TallyStore    *store.TallyStore
+	AuditStore    *store.AuditStore
+	PurgeService  *service.PurgeService
+}
+
+// NewRouter wires all HTTP routes, security headers, CSRF protection, tenant resolution, RBAC, and zero-PII ballot guards.
+func NewRouter(d RouterDeps) http.Handler {
+	cfg := d.Config
+	baseDomain := ""
+	if u, err := url.Parse(cfg.BaseURL); err == nil {
+		baseDomain = strings.Split(u.Hostname(), ":")[0]
+	}
+
+	turnstile := middleware.NewTurnstileVerifier(cfg.TurnstileSecretKey)
+
+	electionSvc := service.NewElectionService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.AuditStore, cfg.KeyEncryptionKey)
+	votingSvc := service.NewVotingService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.Cache, d.Mailer, cfg.KeyEncryptionKey, cfg.OTPPepper)
+	tallySvc := service.NewTallyService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.TallyStore, d.AuditStore, cfg.KeyEncryptionKey)
+
+	pub := NewPublicHandler(d.TenantStore, d.AuditStore, cfg.CookieSecure)
+	adminAuth := NewAdminAuthHandler(cfg, d.TenantStore, d.AuditStore, d.Cache, d.Mailer, d.Storage)
+	adminDash := NewAdminDashboardHandler(cfg, d.ElectionStore, d.VoterStore, d.TenantStore, d.AuditStore, d.Storage)
+	adminBallot := NewAdminBallotHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, electionSvc, d.AuditStore, d.Storage)
+	voter := NewVoterHandler(cfg, d.ElectionStore, d.BallotStore, votingSvc, turnstile, d.Storage)
+	results := NewResultsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Storage)
+	auditH := NewAuditHandler(cfg, d.AuditStore, tallySvc, d.PurgeService, d.Storage)
+
+	mux := http.NewServeMux()
+
+	// Static assets & local media fallback
+	mux.Handle("GET /static/", http.StripPrefix("/static/", web.StaticHandler()))
+	if cfg.StorageProvider == "local" {
+		fs := http.FileServer(http.Dir(cfg.LocalStorageDir))
+		mux.Handle("GET /media/", http.StripPrefix("/media/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			fs.ServeHTTP(w, r)
+		})))
+	}
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+
+	// Public landing & organization setup
+	mux.HandleFunc("GET /", pub.Landing)
+	mux.HandleFunc("POST /setup", pub.SetupOrg)
+
+	withTenant := middleware.RequireTenant(d.TenantStore, baseDomain)
+	withAnyAdmin := func(h http.HandlerFunc) http.Handler {
+		return withTenant(middleware.RequireAdmin(d.TenantStore, cfg.OTPPepper,
+			domain.RoleOwner, domain.RoleReturningOfficer, domain.RoleObserver,
+		)(h))
+	}
+	withVoter := func(h http.HandlerFunc) http.Handler {
+		return withTenant(middleware.RequireVoter(cfg.SessionSecret)(h))
+	}
+
+	mux.Handle("GET /o/{orgSlug}", withTenant(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t, _ := middleware.CurrentTenant(r.Context())
+		http.Redirect(w, r, "/o/"+t.Slug+"/admin/login", http.StatusSeeOther)
+	})))
+
+	// Admin Authentication & Recovery
+	mux.Handle("GET /o/{orgSlug}/admin/login", withTenant(http.HandlerFunc(adminAuth.LoginForm)))
+	mux.Handle("POST /o/{orgSlug}/admin/login", withTenant(http.HandlerFunc(adminAuth.LoginSubmit)))
+	mux.Handle("GET /o/{orgSlug}/admin/verify-otp", withTenant(http.HandlerFunc(adminAuth.VerifyOTPForm)))
+	mux.Handle("POST /o/{orgSlug}/admin/verify-otp", withTenant(http.HandlerFunc(adminAuth.VerifyOTPSubmit)))
+	mux.Handle("GET /o/{orgSlug}/admin/logout", withTenant(http.HandlerFunc(adminAuth.Logout)))
+	mux.Handle("GET /o/{orgSlug}/admin/forgot-password", withTenant(http.HandlerFunc(adminAuth.ForgotPasswordForm)))
+	mux.Handle("POST /o/{orgSlug}/admin/forgot-password", withTenant(http.HandlerFunc(adminAuth.ForgotPasswordSubmit)))
+	mux.Handle("GET /o/{orgSlug}/admin/reset-password", withTenant(http.HandlerFunc(adminAuth.ResetPasswordForm)))
+	mux.Handle("POST /o/{orgSlug}/admin/reset-password", withTenant(http.HandlerFunc(adminAuth.ResetPasswordSubmit)))
+	mux.Handle("GET /o/{orgSlug}/admin/accept-invite", withTenant(http.HandlerFunc(adminAuth.AcceptInviteForm)))
+	mux.Handle("POST /o/{orgSlug}/admin/accept-invite", withTenant(http.HandlerFunc(adminAuth.AcceptInviteSubmit)))
+
+	// Admin Dashboard, Ballot Builder, Voter Roll, Lifecycle, Audit & Team
+	mux.Handle("GET /o/{orgSlug}/admin", withAnyAdmin(adminDash.Dashboard))
+	mux.Handle("POST /o/{orgSlug}/admin/profile", withAnyAdmin(adminAuth.UpdateProfile))
+	mux.Handle("GET /o/{orgSlug}/admin/team", withAnyAdmin(adminDash.TeamPage))
+	mux.Handle("POST /o/{orgSlug}/admin/team/invite", withAnyAdmin(adminAuth.InviteMember))
+	mux.Handle("POST /o/{orgSlug}/admin/team/{userID}/role", withAnyAdmin(adminAuth.UpdateMemberRole))
+
+	mux.Handle("POST /o/{orgSlug}/admin/elections", withAnyAdmin(adminDash.CreateElection))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/settings", withAnyAdmin(adminDash.UpdateSettings))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/builder", withAnyAdmin(adminBallot.BuilderPage))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/categories", withAnyAdmin(adminBallot.CreateCategory))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/categories/{categoryID}/edit", withAnyAdmin(adminBallot.EditCategory))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/categories/{categoryID}/delete", withAnyAdmin(adminBallot.DeleteCategory))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/positions", withAnyAdmin(adminBallot.CreatePosition))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/positions/{positionID}/delete", withAnyAdmin(adminBallot.DeletePosition))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/candidates", withAnyAdmin(adminBallot.CreateCandidate))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/candidates/{candidateID}/delete", withAnyAdmin(adminBallot.DeleteCandidate))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/voters/csv", withAnyAdmin(adminBallot.ImportVotersCSV))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/voters", withAnyAdmin(adminBallot.AddSingleVoter))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/voters/{voterID}/delete", withAnyAdmin(adminBallot.DeleteVoter))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/lock", withAnyAdmin(adminBallot.LockElection))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/open", withAnyAdmin(adminBallot.OpenElection))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/close", withAnyAdmin(adminBallot.CloseElection))
+	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/certify", withAnyAdmin(auditH.CertifyElection))
+
+	mux.Handle("GET /o/{orgSlug}/admin/audit", withAnyAdmin(auditH.ViewAuditLog))
+	mux.Handle("POST /o/{orgSlug}/admin/purge-pii", withAnyAdmin(auditH.TriggerPIIPurge))
+
+	// Voter Portal & Anonymous Ballot Casting
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}", withTenant(http.HandlerFunc(voter.Portal)))
+	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/request-otp", withTenant(http.HandlerFunc(voter.RequestOTP)))
+	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/verify-otp", withTenant(http.HandlerFunc(voter.VerifyOTP)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/ballot", withVoter(voter.BallotBooth))
+	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/issue-tokens", withVoter(voter.IssueTokens))
+	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/cast", middleware.AnonymousCastGuard(withTenant(http.HandlerFunc(voter.CastBallot))))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/receipt", withTenant(http.HandlerFunc(voter.Receipt)))
+
+	// Certified Results & Audit Downloads
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results", withTenant(http.HandlerFunc(results.ViewResults)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results.pdf", withTenant(http.HandlerFunc(results.DownloadPDF)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/turnout.csv", withTenant(http.HandlerFunc(results.DownloadTurnoutCSV)))
+
+	secMW := middleware.SecurityHeaders(cfg.MediaBaseURL, cfg.CookieSecure)
+	csrfMW := middleware.CSRF(cfg.SessionSecret, cfg.CookieSecure, "/ballot/cast")
+
+	return secMW(csrfMW(mux))
+}
