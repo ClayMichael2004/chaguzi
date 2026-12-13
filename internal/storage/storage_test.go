@@ -8,14 +8,22 @@ import (
 
 func TestLocalStoreIsolationAndPrefixDelete(t *testing.T) {
 	dir := t.TempDir()
-	st, err := NewLocalStore(dir, "https://media.chaguzi.app")
+	st, err := NewLocalStore(dir, "https://media.chaguzi.app/")
 	if err != nil {
 		t.Fatalf("NewLocalStore failed: %v", err)
 	}
 
 	ctx := context.Background()
-	if err := st.Put(ctx, "../escape.txt", []byte("bad"), "text/plain"); err == nil {
-		t.Fatal("expected path traversal to be blocked")
+	for _, badKey := range []string{
+		"",
+		".",
+		"../escape.txt",
+		"tenants/../../escape.txt",
+		`..\escape.txt`,
+	} {
+		if err := st.Put(ctx, badKey, []byte("bad"), "text/plain"); err == nil {
+			t.Fatalf("expected invalid/traversal key %q to be blocked", badKey)
+		}
 	}
 
 	key := "tenants/t1/elections/e1/candidates/c1.jpg"
@@ -30,6 +38,10 @@ func TestLocalStoreIsolationAndPrefixDelete(t *testing.T) {
 	if u := st.PublicURL(key); u != "https://media.chaguzi.app/"+key {
 		t.Fatalf("unexpected public url: %s", u)
 	}
+	if u := st.PublicURL(""); u != "" {
+		t.Fatalf("expected empty PublicURL for empty key, got %q", u)
+	}
+
 	if err := st.DeletePrefix(ctx, "tenants/t1"); err != nil {
 		t.Fatalf("DeletePrefix failed: %v", err)
 	}

@@ -2,38 +2,64 @@ package cache
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 )
 
-func TestMemoryStoreAndRateLimiter(t *testing.T) {
+func TestMemoryStoreTTLExpiryAndConcurrentRateLimiter(t *testing.T) {
 	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	store := NewMemoryStore()
+	store.now = func() time.Time { return now }
 	defer store.Close()
 
-	if err := store.Set(ctx, "otp:1", "hashval", time.Minute); err != nil {
+	if err := store.Set(ctx, "otp:1", "hashval", 5*time.Minute); err != nil {
 		t.Fatalf("Set failed: %v", err)
 	}
 	got, err := store.Get(ctx, "otp:1")
 	if err != nil || got != "hashval" {
 		t.Fatalf("Get mismatch: got=%q err=%v", got, err)
 	}
-	if err := store.Del(ctx, "otp:1"); err != nil {
-		t.Fatalf("Del failed: %v", err)
-	}
+
+	// Advance clock past TTL -> MUST expire
+	now = now.Add(6 * time.Minute)
 	if _, err := store.Get(ctx, "otp:1"); err != ErrNotFound {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+		t.Fatalf("expected ErrNotFound after TTL expiry, got %v", err)
 	}
 
-	rl := NewRateLimiter(store)
-	for i := 1; i <= 3; i++ {
-		ok, count, err := rl.Allow(ctx, "otp_email", "user@school.ac.ke", 3, time.Minute)
-		if err != nil || !ok || count != int64(i) {
-			t.Fatalf("attempt %d should succeed: ok=%v count=%d err=%v", i, ok, count, err)
-		}
+	// Delete check
+	_ = store.Set(ctx, "otp:2", "v2", time.Minute)
+	if err := store.Del(ctx, "otp:2"); err != nil {
+		t.Fatalf("Del failed: %v", err)
 	}
-	ok, count, err := rl.Allow(ctx, "otp_email", "user@school.ac.ke", 3, time.Minute)
-	if err != nil || ok || count != 4 {
-		t.Fatalf("4th attempt should be rate limited: ok=%v count=%d err=%v", ok, count, err)
+	if _, err := store.Get(ctx, "otp:2"); err != ErrNotFound {
+		t.Fatalf("expected ErrNotFound after Del, got %v", err)
+	}
+
+	// Concurrent rate limit stress test (20 goroutines, limit 10 -> strictly 10 allowed)
+	rl := NewRateLimiter(store)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	allowedCount := 0
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, _, err := rl.Allow(ctx, "otp_email", "concurrent@school.ac.ke", 10, time.Minute)
+			if err != nil {
+				t.Errorf("Allow error: %v", err)
+				return
+			}
+			if ok {
+				mu.Lock()
+				allowedCount++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if allowedCount != 10 {
+		t.Fatalf("expected exactly 10 allowed requests under concurrency, got %d", allowedCount)
 	}
 }
