@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -58,21 +59,25 @@ func TestSecurityHeadersAndCSP(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	csp := rec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "frame-ancestors 'none'") || !strings.Contains(csp, "https://media.chaguzi.app") {
-		t.Fatalf("unexpected CSP header: %s", csp)
+	for _, must := range []string{"frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'", "https://media.chaguzi.app"} {
+		if !strings.Contains(csp, must) {
+			t.Fatalf("CSP missing %q: %s", must, csp)
+		}
 	}
 	if rec.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatalf("expected no-referrer policy")
 	}
+	if rec.Header().Get("Strict-Transport-Security") == "" {
+		t.Fatal("expected HSTS header when enableHSTS=true")
+	}
 }
 
-func TestCSRFProtectionAndExemptCast(t *testing.T) {
+func TestCSRFProtectionSecFetchSiteAndExemptCast(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
 	mw := CSRF(secret, false, "/ballot/cast")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(CSRFToken(r.Context())))
 	}))
 
-	// 1. GET issues CSRF cookie + token
 	getReq := httptest.NewRequest(http.MethodGet, "/o/demo/admin", nil)
 	getRec := httptest.NewRecorder()
 	mw.ServeHTTP(getRec, getReq)
@@ -82,7 +87,7 @@ func TestCSRFProtectionAndExemptCast(t *testing.T) {
 		t.Fatal("expected CSRF cookie and token")
 	}
 
-	// 2. POST without token is rejected
+	// Missing token -> 403
 	badPost := httptest.NewRequest(http.MethodPost, "/o/demo/admin", nil)
 	badPost.AddCookie(cookies[0])
 	badRec := httptest.NewRecorder()
@@ -91,17 +96,40 @@ func TestCSRFProtectionAndExemptCast(t *testing.T) {
 		t.Fatalf("expected 403 for missing CSRF token, got %d", badRec.Code)
 	}
 
-	// 3. POST with valid cookie + header succeeds
+	// Cross-site Sec-Fetch-Site MUST be blocked even with valid CSRF token
+	crossSite := httptest.NewRequest(http.MethodPost, "/o/demo/admin", nil)
+	crossSite.AddCookie(cookies[0])
+	crossSite.Header.Set("X-CSRF-Token", token)
+	crossSite.Header.Set("Sec-Fetch-Site", "cross-site")
+	crossRec := httptest.NewRecorder()
+	mw.ServeHTTP(crossRec, crossSite)
+	if crossRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for Sec-Fetch-Site: cross-site, got %d", crossRec.Code)
+	}
+
+	// Valid same-origin POST -> 200
 	goodPost := httptest.NewRequest(http.MethodPost, "/o/demo/admin", nil)
 	goodPost.AddCookie(cookies[0])
 	goodPost.Header.Set("X-CSRF-Token", token)
+	goodPost.Header.Set("Sec-Fetch-Site", "same-origin")
 	goodRec := httptest.NewRecorder()
 	mw.ServeHTTP(goodRec, goodPost)
 	if goodRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for valid CSRF token, got %d", goodRec.Code)
 	}
 
-	// 4. Anonymous /ballot/cast bypasses cookie CSRF
+	// Form-submitted CSRF token -> 200
+	form := url.Values{"csrf_token": {token}}
+	formPost := httptest.NewRequest(http.MethodPost, "/o/demo/admin", strings.NewReader(form.Encode()))
+	formPost.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	formPost.AddCookie(cookies[0])
+	formRec := httptest.NewRecorder()
+	mw.ServeHTTP(formRec, formPost)
+	if formRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for form CSRF token, got %d", formRec.Code)
+	}
+
+	// Anonymous /ballot/cast bypasses cookie CSRF
 	castReq := httptest.NewRequest(http.MethodPost, "/o/demo/e/guild/ballot/cast", nil)
 	castRec := httptest.NewRecorder()
 	mw.ServeHTTP(castRec, castReq)
@@ -110,11 +138,33 @@ func TestCSRFProtectionAndExemptCast(t *testing.T) {
 	}
 }
 
-func TestTenantIsolationAndRBAC(t *testing.T) {
+func TestTenantSubdomainIsolationRBACAndVoterSession(t *testing.T) {
 	t1 := domain.Tenant{ID: uuid.New(), Slug: "kabarak", Name: "Kabarak"}
 	t2 := domain.Tenant{ID: uuid.New(), Slug: "egerton", Name: "Egerton"}
 	lookup := stubTenantLookup{tenants: map[string]domain.Tenant{"kabarak": t1, "egerton": t2}}
 
+	// Subdomain resolution + unknown slug 404
+	subHandler := RequireTenant(lookup, "chaguzi.app")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ := CurrentTenant(r.Context())
+		_, _ = w.Write([]byte(got.Slug))
+	}))
+	subReq := httptest.NewRequest(http.MethodGet, "/admin", nil)
+	subReq.Host = "kabarak.chaguzi.app"
+	subRec := httptest.NewRecorder()
+	subHandler.ServeHTTP(subRec, subReq)
+	if subRec.Code != http.StatusOK || subRec.Body.String() != "kabarak" {
+		t.Fatalf("expected subdomain tenant kabarak, got %d %q", subRec.Code, subRec.Body.String())
+	}
+
+	unknownReq := httptest.NewRequest(http.MethodGet, "/admin", nil)
+	unknownReq.Host = "unknown.chaguzi.app"
+	unknownRec := httptest.NewRecorder()
+	subHandler.ServeHTTP(unknownRec, unknownReq)
+	if unknownRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown tenant, got %d", unknownRec.Code)
+	}
+
+	// RBAC & cross-tenant admin session isolation
 	pepper := []byte("pepper")
 	rawTok := "admin-session-token"
 	uid := uuid.New()
@@ -130,7 +180,6 @@ func TestTenantIsolationAndRBAC(t *testing.T) {
 		})),
 	))
 
-	// Observer trying owner-only endpoint gets 403
 	req1 := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin", nil)
 	req1.AddCookie(&http.Cookie{Name: AdminCookieName, Value: rawTok})
 	rec1 := httptest.NewRecorder()
@@ -139,7 +188,6 @@ func TestTenantIsolationAndRBAC(t *testing.T) {
 		t.Fatalf("expected 403 for observer on owner route, got %d", rec1.Code)
 	}
 
-	// Session from tenant 1 used on tenant 2 redirects to tenant 2 login
 	req2 := httptest.NewRequest(http.MethodGet, "/o/egerton/admin", nil)
 	req2.AddCookie(&http.Cookie{Name: AdminCookieName, Value: rawTok})
 	rec2 := httptest.NewRecorder()
@@ -147,12 +195,60 @@ func TestTenantIsolationAndRBAC(t *testing.T) {
 	if rec2.Code != http.StatusSeeOther {
 		t.Fatalf("expected cross-tenant session to redirect (303), got %d", rec2.Code)
 	}
+
+	// Voter session cookie tampering, expiry, and cross-tenant rejection
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	voterMux := http.NewServeMux()
+	voterMux.Handle("/o/{orgSlug}/ballot", RequireTenant(lookup, "")(
+		RequireVoter(secret)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		})),
+	))
+
+	validCookie, _ := SignPayload(secret, VoterClaims{
+		TenantID: t1.ID, ElectionID: uuid.New(), VoterID: uuid.New(), ExpiresAt: time.Now().Add(time.Minute).Unix(),
+	})
+	expiredCookie, _ := SignPayload(secret, VoterClaims{
+		TenantID: t1.ID, ElectionID: uuid.New(), VoterID: uuid.New(), ExpiresAt: time.Now().Add(-time.Minute).Unix(),
+	})
+
+	// Cross-tenant voter cookie MUST fail with 401
+	vCross := httptest.NewRequest(http.MethodGet, "/o/egerton/ballot", nil)
+	vCross.AddCookie(&http.Cookie{Name: VoterCookieName, Value: validCookie})
+	vCrossRec := httptest.NewRecorder()
+	voterMux.ServeHTTP(vCrossRec, vCross)
+	if vCrossRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for cross-tenant voter cookie, got %d", vCrossRec.Code)
+	}
+
+	// Expired voter cookie MUST fail with 401
+	vExp := httptest.NewRequest(http.MethodGet, "/o/kabarak/ballot", nil)
+	vExp.AddCookie(&http.Cookie{Name: VoterCookieName, Value: expiredCookie})
+	vExpRec := httptest.NewRecorder()
+	voterMux.ServeHTTP(vExpRec, vExp)
+	if vExpRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for expired voter cookie, got %d", vExpRec.Code)
+	}
+
+	// Tampered voter cookie MUST fail with 401
+	vTamper := httptest.NewRequest(http.MethodGet, "/o/kabarak/ballot", nil)
+	vTamper.AddCookie(&http.Cookie{Name: VoterCookieName, Value: validCookie + "tamper"})
+	vTamperRec := httptest.NewRecorder()
+	voterMux.ServeHTTP(vTamperRec, vTamper)
+	if vTamperRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for tampered voter cookie, got %d", vTamperRec.Code)
+	}
 }
 
-func TestAnonymousCastGuardStripsPII(t *testing.T) {
+func TestAnonymousCastGuardStripsPIIAndTurnstileVerifier(t *testing.T) {
 	h := AnonymousCastGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.RemoteAddr != "" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("User-Agent") != "" {
-			t.Fatal("expected identifying headers and IP to be stripped")
+		for _, hdr := range []string{"Cookie", "Authorization", "X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "User-Agent", "Referer"} {
+			if r.Header.Get(hdr) != "" {
+				t.Fatalf("header %s was not stripped", hdr)
+			}
+		}
+		if r.RemoteAddr != "" {
+			t.Fatal("RemoteAddr was not stripped")
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -160,11 +256,38 @@ func TestAnonymousCastGuardStripsPII(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/cast", nil)
 	req.RemoteAddr = "197.232.1.1:443"
 	req.Header.Set("Cookie", "chaguzi_voter=secret")
+	req.Header.Set("Authorization", "Bearer tok")
 	req.Header.Set("X-Forwarded-For", "197.232.1.1")
+	req.Header.Set("CF-Connecting-IP", "197.232.1.1")
 	req.Header.Set("User-Agent", "Mozilla/5.0")
+	req.Header.Set("Referer", "https://kabarak.chaguzi.app/ballot")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unexpected status %d", rec.Code)
+	}
+
+	// Turnstile HTTP test
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.FormValue("response") == "good-token" {
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":false}`))
+	}))
+	defer srv.Close()
+
+	tv := NewTurnstileVerifier("secret-key")
+	tv.endpoint = srv.URL
+
+	if ok, err := tv.Verify(context.Background(), "", "1.2.3.4"); err != nil || ok {
+		t.Fatal("expected empty Turnstile token to fail")
+	}
+	if ok, err := tv.Verify(context.Background(), "bad-token", "1.2.3.4"); err != nil || ok {
+		t.Fatal("expected invalid Turnstile token to fail")
+	}
+	if ok, err := tv.Verify(context.Background(), "good-token", "1.2.3.4"); err != nil || !ok {
+		t.Fatal("expected valid Turnstile token to pass")
 	}
 }
