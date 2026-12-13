@@ -1,0 +1,129 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/pdf"
+)
+
+type LeaderboardCandidate struct {
+	Name       string
+	Department string
+	PhotoURL   string
+	Votes      int
+	Percentage float64
+	Rank       int
+	Elected    bool
+}
+
+type LeaderboardPosition struct {
+	Title        string
+	CategoryName string
+	Abstentions  int
+	Candidates   []LeaderboardCandidate
+}
+
+templ CertifiedResultsPage(
+	meta PageMeta,
+	org domain.Tenant,
+	el domain.Election,
+	manifest domain.CertifiedManifest,
+	positions []LeaderboardPosition,
+) {
+	@Layout(meta) {
+		<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:16px;">
+			<div>
+				<h2 style="font-size:1.4rem;font-weight:700;">Official Certified Results</h2>
+				<p style="color:var(--text-secondary);font-size:0.88rem;">{ org.Name } — { el.Title }</p>
+			</div>
+			<div style="display:flex;gap:10px;flex-wrap:wrap;">
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="nav-btn">Export Certified PDF</a>
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/turnout.csv") } class="cat-pill active">Turnout CSV</a>
+			</div>
+		</div>
+
+		<div class="stats-row">
+			<div class="stat-card">
+				<div class="stat-label">Eligible Voters</div>
+				<div class="stat-value">{ fmt.Sprintf("%d", manifest.EligibleCount) }</div>
+			</div>
+			<div class="stat-card">
+				<div class="stat-label">Ballots Counted</div>
+				<div class="stat-value" style="color:var(--accent);">{ fmt.Sprintf("%d", manifest.BallotsCounted) }</div>
+			</div>
+			<div class="stat-card">
+				<div class="stat-label">Voter Turnout</div>
+				<div class="stat-value">{ turnoutStr(manifest.EligibleCount, manifest.TurnoutCount) }</div>
+			</div>
+			<div class="stat-card">
+				<div class="stat-label">Status</div>
+				<div class="stat-value" style="font-size:1.1rem;margin-top:8px;">
+					@StatusBadge(el.Status)
+				</div>
+			</div>
+		</div>
+
+		<div class="card-panel card-panel-compact">
+			<div style="margin-bottom:8px;">
+				<span style="font-size:0.76rem;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Voter Roll SHA-256 Commitment</span>
+				<div class="mono-hash" style="margin-top:4px;">{ el.VoterRollHash }</div>
+			</div>
+			<div>
+				<span style="font-size:0.76rem;color:var(--text-secondary);text-transform:uppercase;font-weight:600;">Certified Manifest SHA-256</span>
+				<div class="mono-hash" style="margin-top:4px;">{ manifest.ManifestHash }</div>
+			</div>
+		</div>
+
+		for _, pos := range positions {
+			<div class="card-panel">
+				<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
+					<div>
+						<h3 style="font-size:1.1rem;font-weight:700;">{ pos.Title }</h3>
+						<span style="font-size:0.8rem;color:var(--text-secondary);">{ pos.CategoryName }</span>
+					</div>
+					<span style="font-size:0.82rem;color:var(--text-secondary);">Abstentions: { fmt.Sprintf("%d", pos.Abstentions) }</span>
+				</div>
+				<div style="display:flex;flex-direction:column;gap:12px;">
+					for _, cand := range pos.Candidates {
+						<div style="display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--border);border-radius:var(--radius-sm);flex-wrap:wrap;">
+							<div style="font-size:0.95rem;font-weight:700;width:28px;text-align:center;color:var(--text-secondary);">
+								{ fmt.Sprintf("%d", cand.Rank) }
+							</div>
+							if cand.PhotoURL != "" {
+								<img src={ cand.PhotoURL } alt={ cand.Name } style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:1px solid var(--border);"/>
+							} else {
+								<div style="width:44px;height:44px;border-radius:50%;background:#f4f4f5;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.85rem;">{ initials(cand.Name) }</div>
+							}
+							<div style="flex:1;min-width:180px;">
+								<div style="display:flex;align-items:center;gap:8px;">
+									<strong style="font-size:0.95rem;">{ cand.Name }</strong>
+									if cand.Elected {
+										<span class="badge-status COMPLETED">Elected</span>
+									}
+								</div>
+								<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;">{ cand.Department }</div>
+								<div class="progress-track">
+									<div class="progress-fill" data-width={ fmt.Sprintf("%.1f", cand.Percentage) }></div>
+								</div>
+							</div>
+							<div style="text-align:right;min-width:80px;">
+								<div style="font-size:1.05rem;font-weight:700;">{ fmt.Sprintf("%d", cand.Votes) }</div>
+								<div style="font-size:0.75rem;color:var(--text-secondary);">{ fmt.Sprintf("%.1f%%", cand.Percentage) }</div>
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+	}
+}
+
+func turnoutStr(eligible, issued int) string {
+	if eligible <= 0 {
+		return "0.0%"
+	}
+	return fmt.Sprintf("%.1f%%", float64(issued)*100.0/float64(eligible))
+}
+
+var _ = pdf.RenderCertifiedReport
