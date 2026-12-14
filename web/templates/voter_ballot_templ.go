@@ -106,7 +106,7 @@ func VoterBallotPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\"><div class=\"hero-banner\" style=\"padding:24px;\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\"><div class=\"hero-banner hero-banner-compact\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -127,7 +127,7 @@ func VoterBallotPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><span style=\"font-size:0.84rem;color:var(--text-secondary);\">Eligible Positions: <strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><span class=\"hero-verify-meta\">Eligible Positions: <strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -140,14 +140,14 @@ func VoterBallotPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</strong></span></div><div><h2 class=\"hero-title\" style=\"font-size:1.5rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</strong></span></div><div><h2 class=\"hero-title hero-title-sm\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(ballot.Election.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 36, Col: 77}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 36, Col: 65}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
@@ -203,7 +203,7 @@ func VoterBallotPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\"><div class=\"section-header\"><div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap;\"><span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\"><div class=\"section-header\"><div class=\"section-header-title\"><span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -252,7 +252,7 @@ func VoterBallotPage(
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div><span class=\"section-meta\">Pick 1</span></div><div class=\"candidates-grid\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div><span class=\"section-status\">Pick 1</span></div><div class=\"candidates-grid\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -422,14 +422,14 @@ func VoterBallotPage(
 					return templ_7745c5c3_Err
 				}
 				if ep.Position.AllowAbstain {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<div class=\"abstain-row\"><span style=\"font-size:0.86rem;color:var(--text-secondary);\">Prefer not to vote for any candidate in ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<div class=\"abstain-row\"><span class=\"abstain-text\">Prefer not to vote for any candidate in ")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var26 string
 					templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(ep.Position.Title)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 96, Col: 127}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 96, Col: 93}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 					if templ_7745c5c3_Err != nil {
@@ -469,25 +469,33 @@ func VoterBallotPage(
 				return templ_7745c5c3_Err
 			}
 			if len(ballot.Positions) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<div class=\"ballot-bar\"><div class=\"ballot-bar-inner\"><span id=\"ballotProgressText\" style=\"font-size:0.9rem;font-weight:600;\">0 of ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<div class=\"ballot-bar\"><div class=\"ballot-bar-inner\"><div class=\"ballot-progress-wrap\"><span id=\"ballotProgressText\" class=\"ballot-progress-text\">0 of ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var28 string
 				templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(ballot.Positions)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 111, Col: 125}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 112, Col: 113}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, " positions selected</span> <button type=\"button\" id=\"openReviewBtn\" class=\"btn-primary btn-accent btn-inline\" disabled>Review & Cast Ballot</button></div></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, " positions selected</span><div class=\"ballot-mini-track\"><div id=\"ballotMiniFill\" class=\"ballot-mini-fill\"></div></div></div><button type=\"button\" id=\"openReviewBtn\" class=\"btn-primary btn-accent btn-inline\" disabled>Review & Cast Ballot</button></div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<!-- Review & Confirm Modal --><div class=\"modal-overlay\" id=\"reviewBallotModal\"><div class=\"modal-card\"><button type=\"button\" class=\"close-btn\" data-modal-close=\"1\" aria-label=\"Close\">x</button><h3 class=\"modal-title\">Review Your Ballot</h3><p class=\"modal-subtitle\">Confirm your selections. Once cast, your ballot is sealed and cannot be modified.</p><div id=\"reviewSummaryList\" style=\"border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:16px;\"></div><div id=\"castStatusBanner\" class=\"alert-box info\" style=\"display:none;\"></div><button type=\"button\" id=\"confirmCastBallotBtn\" class=\"btn-primary btn-accent\">Confirm & Cast Anonymous Ballot</button></div></div></div><script src=\"/static/js/ballot-crypto.js\" defer></script> <script src=\"/static/js/ballot-booth.js\" defer></script>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<!-- Review & Confirm Modal --><div class=\"modal-overlay\" id=\"reviewBallotModal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"reviewBallotModalTitle\"><div class=\"modal-card modal-card-lg\"><div class=\"modal-header\"><div class=\"modal-header-text\"><h3 class=\"modal-title\" id=\"reviewBallotModalTitle\">Review Your Ballot</h3><p class=\"modal-subtitle\">Confirm your selections. Once cast, your ballot is sealed and cannot be modified.</p></div><button type=\"button\" class=\"close-btn\" data-modal-close=\"1\" aria-label=\"Close modal\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = CloseIcon().Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</button></div><div class=\"modal-body\"><div id=\"reviewSummaryList\" class=\"review-summary-list\"></div><div id=\"castStatusBanner\" class=\"alert-box info hidden\"></div></div><div class=\"modal-footer\"><button type=\"button\" class=\"btn-primary btn-secondary\" data-modal-close=\"1\">Back to Ballot</button> <button type=\"button\" id=\"confirmCastBallotBtn\" class=\"btn-primary btn-accent\">Confirm & Cast Anonymous Ballot</button></div></div></div></div><script src=\"/static/js/ballot-crypto.js\" defer></script> <script src=\"/static/js/ballot-booth.js\" defer></script>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -534,46 +542,59 @@ func VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, rece
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<div class=\"auth-wrap\" style=\"max-width:520px;\"><div class=\"card-panel\" style=\"padding:28px;text-align:center;\"><span class=\"badge-status COMPLETED\" style=\"margin-bottom:12px;\">Ballot Recorded</span><h2 style=\"font-size:1.3rem;font-weight:700;margin-bottom:8px;\">Your Anonymous Ballot is Sealed</h2><p style=\"font-size:0.88rem;color:var(--text-secondary);margin-bottom:18px;line-height:1.5;\">Your vote for <strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<div class=\"receipt-wrap\"><div class=\"card-panel receipt-card\"><div class=\"receipt-badge-row\"><span class=\"badge-status COMPLETED\">Ballot Recorded</span></div><h2 class=\"auth-title\">Your Anonymous Ballot is Sealed</h2><p class=\"receipt-desc\">Your vote for <strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var31 string
 			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(el.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 141, Col: 37}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 159, Col: 37}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.</p><div style=\"text-align:left;margin-bottom:20px;\"><span style=\"font-size:0.75rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;\">Ballot Vault Receipt Hash</span><div class=\"mono-hash\" style=\"margin-top:4px;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.</p><div class=\"receipt-hash-box\"><span class=\"field-kicker\">Ballot Vault Receipt Hash</span><div class=\"copy-box\"><div class=\"mono-hash\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var32 string
 			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(receiptHash)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 145, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 164, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</div></div><a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</div><button type=\"button\" class=\"btn-copy\" data-copy-text=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var33 templ.SafeURL
-			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug))
+			var templ_7745c5c3_Var33 string
+			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.ResolveAttributeValue(receiptHash)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 147, Col: 63}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 165, Col: 73}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "\" class=\"btn-primary\">Return to Election Portal</a></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\">Copy Hash</button></div></div><a href=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var34 templ.SafeURL
+			templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/voter_ballot.templ`, Line: 168, Col: 63}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "\" class=\"btn-primary\">Return to Election Portal</a></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -34,8 +34,8 @@ templ VoterPortalPage(
 						@SandboxBadge()
 					}
 				</div>
-				<div style="font-size:0.86rem;font-weight:600;color:var(--text);">
-					Verification: <strong style="color:var(--accent);">Email OTP</strong>
+				<div class="hero-verify-meta">
+					Verification: <strong class="hero-verify-accent">Email OTP</strong>
 				</div>
 			</div>
 			<div>
@@ -65,102 +65,113 @@ templ VoterPortalPage(
 		</div>
 
 		if el.Status == domain.StatusOpen {
-			<!-- 3-Step Guide -->
-			<div class="card-panel card-panel-compact">
-				<h3 style="font-size:0.95rem;font-weight:700;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.04em;">How to Cast Your Ballot</h3>
-				<div class="steps-grid">
-					<div class="step-item">
-						<div class="step-num">1</div>
-						<div>
-							<span class="step-title">Enter Email</span>
-							<span class="step-sub">Enter your registered institutional email address.</span>
+			<div class="portal-open-grid">
+				<div class="card-panel">
+					<h3 class="panel-title-upper">How to Cast Your Ballot</h3>
+					<div class="workflow-list">
+						<div class="step-item">
+							<div class="step-num">1</div>
+							<div>
+								<span class="step-title">Enter Email</span>
+								<span class="step-sub">Enter your registered institutional email address.</span>
+							</div>
 						</div>
-					</div>
-					<div class="step-item">
-						<div class="step-num">2</div>
-						<div>
-							<span class="step-title">Verify 6-Digit Code</span>
-							<span class="step-sub">Enter the one-time security code sent to your inbox.</span>
+						<div class="step-item">
+							<div class="step-num">2</div>
+							<div>
+								<span class="step-title">Verify 6-Digit Code</span>
+								<span class="step-sub">Enter the one-time security code sent to your inbox.</span>
+							</div>
 						</div>
-					</div>
-					<div class="step-item">
-						<div class="step-num">3</div>
-						<div>
-							<span class="step-title">Cast Anonymous Ballot</span>
-							<span class="step-sub">Make your selections and submit to the sealed ballot box.</span>
+						<div class="step-item">
+							<div class="step-num">3</div>
+							<div>
+								<span class="step-title">Cast Anonymous Ballot</span>
+								<span class="step-sub">Make your selections and submit to the sealed ballot box.</span>
+							</div>
 						</div>
 					</div>
 				</div>
-			</div>
 
-			<!-- Email -> OTP Verification Card -->
-			<div class="auth-wrap" style="margin-top:0;margin-bottom:28px;">
-				<div class="card-panel" style="padding:24px;">
-					if errorMsg != "" {
-						<div class="alert-box danger">{ errorMsg }</div>
-					}
-					if !pendingOTP {
-						<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:4px;text-align:center;">Verify Voter Eligibility</h3>
-						<p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:16px;text-align:center;">
-							No password or account setup required.
-						</p>
-						<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/request-otp") } method="POST">
-							@CSRFField()
-							<div class="form-group">
-								<label for="voter_email">Institutional Email</label>
-								<input type="email" id="voter_email" name="email" class="form-control" placeholder="student@institution.ac.ke" required/>
+				<div class="auth-wrap auth-wrap-flat">
+					<div class="card-panel auth-card">
+						if errorMsg != "" {
+							<div class="alert-box danger">{ errorMsg }</div>
+						}
+						if !pendingOTP {
+							<div class="auth-header">
+								<h3 class="auth-title">Verify Voter Eligibility</h3>
+								<p class="auth-subtitle">No password or account setup required.</p>
 							</div>
-							@TurnstileWidget(turnstileSiteKey)
-							<button type="submit" class="btn-primary btn-accent">Send Verification Code</button>
-						</form>
-					} else {
-						<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:4px;text-align:center;">Enter Verification Code</h3>
-						<p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:16px;text-align:center;">
-							If that email is eligible and has not voted, a 6-digit code was sent.
-						</p>
-						<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/verify-otp") } method="POST">
-							@CSRFField()
-							<div class="form-group">
-								<label for="voter_otp">6-Digit Code</label>
-								<input type="text" id="voter_otp" name="otp_code" class="form-control otp-input" placeholder="123456" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required autofocus/>
+							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/request-otp") } method="POST">
+								@CSRFField()
+								<div class="form-group">
+									<label for="voter_email">Institutional Email</label>
+									<input type="email" id="voter_email" name="email" class="form-control" placeholder="student@institution.ac.ke" autocomplete="email" required/>
+								</div>
+								@TurnstileWidget(turnstileSiteKey)
+								<button type="submit" class="btn-primary btn-accent">Send Verification Code</button>
+							</form>
+						} else {
+							<div class="auth-header">
+								<h3 class="auth-title">Enter Verification Code</h3>
+								<p class="auth-subtitle">If that email is eligible and has not voted, a 6-digit code was sent.</p>
 							</div>
-							<button type="submit" class="btn-primary btn-accent">Open My Ballot</button>
-						</form>
-						<div style="margin-top:12px;text-align:center;">
-							<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } style="font-size:0.82rem;color:var(--text-secondary);text-decoration:none;">Use a different email</a>
-						</div>
-					}
+							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/verify-otp") } method="POST">
+								@CSRFField()
+								<div class="form-group">
+									<label for="voter_otp">6-Digit Code</label>
+									<input type="text" id="voter_otp" name="otp_code" class="form-control otp-input" placeholder="123456" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus/>
+								</div>
+								<button type="submit" class="btn-primary btn-accent">Open My Ballot</button>
+							</form>
+							<div class="auth-footer">
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="text-link">Use a different email</a>
+							</div>
+						}
+					</div>
 				</div>
 			</div>
 		} else if el.Status == domain.StatusCertified {
-			<div class="alert-box success" style="text-align:center;">
+			<div class="alert-box success alert-box-center">
 				Voting has concluded and results are certified.
-				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results") } style="font-weight:700;margin-left:8px;color:var(--accent);">View Official Results</a>
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results") } class="alert-action-link">View Official Results</a>
 			</div>
 		} else {
-			<div class="alert-box" style="text-align:center;">
+			<div class="alert-box alert-box-center">
 				This election is currently <strong>{ string(el.Status) }</strong>.
 			</div>
 		}
 
 		<!-- Category Filter Pills & Candidate Search -->
 		<div class="filter-toolbar">
-			<div class="category-pills" style="margin-bottom:0;">
+			<div class="category-pills">
 				<button type="button" class="cat-pill active" data-filter-cat="all">All Positions</button>
 				for _, p := range positions {
 					<button type="button" class="cat-pill" data-filter-cat={ slugify(p.Position.Title) }>{ p.Position.Title }</button>
 				}
 			</div>
 			<div class="search-wrap">
-				<input type="text" id="candidateSearchInput" placeholder="Search candidate name..." class="form-control" style="padding:7px 12px;font-size:0.85rem;"/>
+				<span class="search-icon" aria-hidden="true">
+					<svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+						<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
+						<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+					</svg>
+				</span>
+				<input type="text" id="candidateSearchInput" placeholder="Search candidate name..." aria-label="Search candidate name" class="form-control search-input"/>
 			</div>
+		</div>
+
+		<div id="candidateSearchEmpty" class="card-panel empty-state hidden">
+			<h3 class="empty-state-title">No Matching Candidates</h3>
+			<p class="empty-state-desc">No candidates match your current search or position filter.</p>
 		</div>
 
 		<!-- Public Candidate Browser (Zero Live Vote Counts) -->
 		for _, p := range positions {
 			<div class="category-section" data-cat-slug={ slugify(p.Position.Title) }>
 				<div class="section-header">
-					<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+					<div class="section-header-title">
 						<span>{ p.Position.Title }</span>
 						<span class="hero-tag">{ p.Position.CategoryName }</span>
 						for _, tag := range p.Position.RequiredTags {
