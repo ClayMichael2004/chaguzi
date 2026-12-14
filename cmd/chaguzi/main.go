@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -20,6 +23,14 @@ import (
 )
 
 func main() {
+	migrateOnly := flag.Bool("migrate-only", false, "run database migrations and exit")
+	healthcheck := flag.Bool("healthcheck", false, "probe local /healthz endpoint and exit")
+	flag.Parse()
+
+	if *healthcheck {
+		os.Exit(runHealthcheck())
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -41,6 +52,10 @@ func main() {
 		log.Fatalf("database migrations failed: %v", err)
 	}
 	log.Println("chaguzi: database connected and migrations verified")
+	if *migrateOnly {
+		log.Println("chaguzi: migrations complete, exiting")
+		return
+	}
 
 	var cacheStore cache.Store
 	if cfg.RedisURL != "" {
@@ -63,7 +78,9 @@ func main() {
 	case "brevo":
 		mailSender = mailer.NewBrevoSender(cfg.BrevoAPIKey, cfg.EmailFrom, cfg.EmailFromName)
 	default:
-		mailSender = mailer.NewConsoleSender()
+		cs := mailer.NewConsoleSender()
+		cs.PrintCode = cfg.Env != "production"
+		mailSender = cs
 	}
 
 	var objStore storage.ObjectStore
@@ -124,4 +141,23 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("chaguzi: shutdown error: %v", err)
 	}
+}
+
+func runHealthcheck() int {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintf(os.Stderr, "healthcheck unexpected status: %d\n", resp.StatusCode)
+		return 1
+	}
+	return 0
 }

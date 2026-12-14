@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.*
+local_media
+tmp
+*.log
+*.test
+*.out
+bin
+chaguzi
+*.md
+docs

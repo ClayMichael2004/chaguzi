@@ -6,11 +6,11 @@ services:
       POSTGRES_PASSWORD: chaguzi_dev_password
       POSTGRES_DB: chaguzi
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chaguzi"]
+      test: ["CMD-SHELL", "pg_isready -U chaguzi -d chaguzi"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -18,20 +18,64 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  migrate:
+    build: .
+    command: ["-migrate-only"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin_dev_password
+      CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
+      DATABASE_URL: postgres://chaguzi:chaguzi_dev_password@postgres:5432/chaguzi?sslmode=disable
+      SESSION_SECRET: ${SESSION_SECRET:-change-this-to-at-least-32-random-characters-in-prod}
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
+      OTP_PEPPER: ${OTP_PEPPER:-change-this-otp-pepper-in-production}
+
+  chaguzi:
+    build: .
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
+      PORT: "8080"
+      BASE_URL: http://localhost:${APP_PORT:-8080}
+      MEDIA_BASE_URL: http://localhost:${APP_PORT:-8080}/media
+      DATABASE_URL: postgres://chaguzi:chaguzi_dev_password@postgres:5432/chaguzi?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      SESSION_SECRET: ${SESSION_SECRET:-change-this-to-at-least-32-random-characters-in-prod}
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
+      OTP_PEPPER: ${OTP_PEPPER:-change-this-otp-pepper-in-production}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-no-reply@mail.chaguzi.app}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Chaguzi Voting Portal}
+      STORAGE_PROVIDER: local
+      LOCAL_STORAGE_DIR: /app/local_media
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      PII_PURGE_INTERVAL_MINUTES: ${PII_PURGE_INTERVAL_MINUTES:-60}
     volumes:
-      - miniodata:/data
+      - mediadata:/app/local_media
+    restart: unless-stopped
 
 volumes:
   pgdata:
-  miniodata:
+  mediadata:
