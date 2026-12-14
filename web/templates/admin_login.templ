@@ -3,11 +3,11 @@ package templates
 templ AdminLoginPage(meta PageMeta, orgSlug, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-wrap">
-			<div class="card-panel" style="padding:28px;">
-				<h2 style="font-size:1.25rem;font-weight:700;margin-bottom:4px;text-align:center;">Admin Sign In</h2>
-				<p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:20px;text-align:center;">
-					Sign in to manage elections for { meta.OrgName }.
-				</p>
+			<div class="card-panel auth-card">
+				<div class="auth-header">
+					<h2 class="auth-title">Admin Sign In</h2>
+					<p class="auth-subtitle">Sign in to manage elections for { meta.OrgName }.</p>
+				</div>
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
@@ -15,16 +15,16 @@ templ AdminLoginPage(meta PageMeta, orgSlug, errorMsg string) {
 					@CSRFField()
 					<div class="form-group">
 						<label for="email">Work Email</label>
-						<input type="email" id="email" name="email" class="form-control" placeholder="admin@institution.ac.ke" required autofocus/>
+						<input type="email" id="email" name="email" class="form-control" placeholder="admin@institution.ac.ke" autocomplete="email" required autofocus/>
 					</div>
 					<div class="form-group">
-						<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-							<label for="password" style="margin-bottom:0;">Password</label>
-							<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/forgot-password") } style="font-size:0.78rem;color:var(--text-secondary);text-decoration:none;">Forgot password?</a>
+						<div class="label-row">
+							<label for="password">Password</label>
+							<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/forgot-password") } class="text-link">Forgot password?</a>
 						</div>
-						<input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" required/>
+						<input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" required/>
 					</div>
-					<button type="submit" class="btn-primary" style="margin-top:8px;">Continue to Verification</button>
+					<button type="submit" class="btn-primary btn-mt">Continue to Verification</button>
 				</form>
 			</div>
 		</div>
@@ -34,11 +34,13 @@ templ AdminLoginPage(meta PageMeta, orgSlug, errorMsg string) {
 templ AdminVerifyOTPPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-wrap">
-			<div class="card-panel" style="padding:28px;">
-				<h2 style="font-size:1.2rem;font-weight:700;margin-bottom:4px;text-align:center;">Two-Factor Verification</h2>
-				<p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:20px;text-align:center;">
-					Enter the 6-digit security code sent to <strong>{ maskedEmail }</strong>.
-				</p>
+			<div class="card-panel auth-card">
+				<div class="auth-header">
+					<h2 class="auth-title">Two-Factor Verification</h2>
+					<p class="auth-subtitle">
+						Enter the 6-digit security code sent to <strong>{ maskedEmail }</strong>.
+					</p>
+				</div>
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
@@ -46,12 +48,12 @@ templ AdminVerifyOTPPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) {
 					@CSRFField()
 					<div class="form-group">
 						<label for="otp_code">Security Code</label>
-						<input type="text" id="otp_code" name="otp_code" class="form-control otp-input" placeholder="123456" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required autofocus/>
+						<input type="text" id="otp_code" name="otp_code" class="form-control otp-input" placeholder="123456" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus/>
 					</div>
-					<button type="submit" class="btn-primary" style="margin-top:8px;">Verify and Sign In</button>
+					<button type="submit" class="btn-primary btn-mt">Verify and Sign In</button>
 				</form>
-				<div style="margin-top:16px;text-align:center;">
-					<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } style="font-size:0.82rem;color:var(--text-secondary);text-decoration:none;">Back to Sign In</a>
+				<div class="auth-footer">
+					<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } class="text-link">Back to Sign In</a>
 				</div>
 			</div>
 		</div>
@@ -61,11 +63,11 @@ templ AdminVerifyOTPPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) {
 templ AdminForgotPasswordPage(meta PageMeta, orgSlug, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-wrap">
-			<div class="card-panel" style="padding:28px;">
-				<h2 style="font-size:1.2rem;font-weight:700;margin-bottom:4px;text-align:center;">Reset Password</h2>
-				<p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:20px;text-align:center;">
-					Enter your registered email to receive a password reset code.
-				</p>
+			<div class="card-panel auth-card">
+				<div class="auth-header">
+					<h2 class="auth-title">Reset Password</h2>
+					<p class="auth-subtitle">Enter your registered email to receive a password reset code.</p>
+				</div>
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
@@ -73,12 +75,12 @@ templ AdminForgotPasswordPage(meta PageMeta, orgSlug, errorMsg string) {
 					@CSRFField()
 					<div class="form-group">
 						<label for="email">Email Address</label>
-						<input type="email" id="email" name="email" class="form-control" placeholder="admin@institution.ac.ke" required autofocus/>
+						<input type="email" id="email" name="email" class="form-control" placeholder="admin@institution.ac.ke" autocomplete="email" required autofocus/>
 					</div>
-					<button type="submit" class="btn-primary" style="margin-top:8px;">Send Reset Code</button>
+					<button type="submit" class="btn-primary btn-mt">Send Reset Code</button>
 				</form>
-				<div style="margin-top:16px;text-align:center;">
-					<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } style="font-size:0.82rem;color:var(--text-secondary);text-decoration:none;">Back to Sign In</a>
+				<div class="auth-footer">
+					<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } class="text-link">Back to Sign In</a>
 				</div>
 			</div>
 		</div>
@@ -88,11 +90,13 @@ templ AdminForgotPasswordPage(meta PageMeta, orgSlug, errorMsg string) {
 templ AdminResetPasswordPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-wrap">
-			<div class="card-panel" style="padding:28px;">
-				<h2 style="font-size:1.2rem;font-weight:700;margin-bottom:4px;text-align:center;">Set New Password</h2>
-				<p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:20px;text-align:center;">
-					Enter the code sent to <strong>{ maskedEmail }</strong> and choose a new password.
-				</p>
+			<div class="card-panel auth-card">
+				<div class="auth-header">
+					<h2 class="auth-title">Set New Password</h2>
+					<p class="auth-subtitle">
+						Enter the code sent to <strong>{ maskedEmail }</strong> and choose a new password.
+					</p>
+				</div>
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
@@ -100,16 +104,16 @@ templ AdminResetPasswordPage(meta PageMeta, orgSlug, maskedEmail, errorMsg strin
 					@CSRFField()
 					<div class="form-group">
 						<label for="reset_code">6-Digit Reset Code</label>
-						<input type="text" id="reset_code" name="reset_code" class="form-control otp-input" placeholder="123456" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required autofocus/>
+						<input type="text" id="reset_code" name="reset_code" class="form-control otp-input" placeholder="123456" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus/>
 					</div>
 					<div class="form-group">
 						<label for="password">New Password</label>
-						<input type="password" id="password" name="password" class="form-control" placeholder="Minimum 8 characters" minlength="8" required/>
+						<input type="password" id="password" name="password" class="form-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required/>
 					</div>
-					<button type="submit" class="btn-primary" style="margin-top:8px;">Update Password</button>
+					<button type="submit" class="btn-primary btn-mt">Update Password</button>
 				</form>
-				<div style="margin-top:16px;text-align:center;">
-					<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } style="font-size:0.82rem;color:var(--text-secondary);text-decoration:none;">Cancel</a>
+				<div class="auth-footer">
+					<a href={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } class="text-link">Cancel</a>
 				</div>
 			</div>
 		</div>
@@ -119,11 +123,13 @@ templ AdminResetPasswordPage(meta PageMeta, orgSlug, maskedEmail, errorMsg strin
 templ AcceptInvitePage(meta PageMeta, orgSlug, token, email, role, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-wrap">
-			<div class="card-panel" style="padding:28px;">
-				<h2 style="font-size:1.2rem;font-weight:700;margin-bottom:4px;text-align:center;">Accept Team Invitation</h2>
-				<p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:20px;text-align:center;">
-					Join { meta.OrgName } as <strong>{ role }</strong> ({ email }).
-				</p>
+			<div class="card-panel auth-card">
+				<div class="auth-header">
+					<h2 class="auth-title">Accept Team Invitation</h2>
+					<p class="auth-subtitle">
+						Join { meta.OrgName } as <strong>{ role }</strong> ({ email }).
+					</p>
+				</div>
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
@@ -132,13 +138,13 @@ templ AcceptInvitePage(meta PageMeta, orgSlug, token, email, role, errorMsg stri
 					<input type="hidden" name="token" value={ token }/>
 					<div class="form-group">
 						<label for="full_name">Full Name</label>
-						<input type="text" id="full_name" name="full_name" class="form-control" placeholder="Your full name" required autofocus/>
+						<input type="text" id="full_name" name="full_name" class="form-control" placeholder="Your full name" autocomplete="name" required autofocus/>
 					</div>
 					<div class="form-group">
 						<label for="password">Create Password</label>
-						<input type="password" id="password" name="password" class="form-control" placeholder="Minimum 8 characters" minlength="8" required/>
+						<input type="password" id="password" name="password" class="form-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required/>
 					</div>
-					<button type="submit" class="btn-primary btn-accent">Activate Account</button>
+					<button type="submit" class="btn-primary btn-accent btn-mt">Activate Account</button>
 				</form>
 			</div>
 		</div>

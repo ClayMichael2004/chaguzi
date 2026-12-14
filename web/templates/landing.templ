@@ -29,49 +29,62 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 			</div>
 		</div>
 
-		<div class="two-col-grid">
+		<div class="landing-grid">
 			<div class="card-panel">
-				<h3 style="font-size:1.08rem;font-weight:700;margin-bottom:6px;">Register an Organization</h3>
-				<p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:18px;">
-					Create a separate workspace for your school or institution.
-				</p>
+				<div class="panel-header panel-header-tight">
+					<div>
+						<h3 class="panel-title">Register an Organization</h3>
+						<p class="panel-subtitle">Create a separate workspace for your school or institution.</p>
+					</div>
+				</div>
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
 				<form action="/setup" method="POST">
 					@CSRFField()
-					<div class="form-group">
-						<label for="org_name">Organization Name</label>
-						<input type="text" id="org_name" name="org_name" class="form-control" placeholder="e.g. St. Andrew's Academy" required/>
+					<div class="form-row-2">
+						<div class="form-group">
+							<label for="org_name">Organization Name</label>
+							<input type="text" id="org_name" name="org_name" class="form-control" placeholder="e.g. St. Andrew's Academy" required/>
+						</div>
+						<div class="form-group">
+							<label for="org_slug">Portal Slug</label>
+							<input type="text" id="org_slug" name="org_slug" class="form-control" placeholder="e.g. st-andrews" pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" required/>
+							<p class="form-hint">Lowercase letters, numbers, and hyphens only.</p>
+						</div>
 					</div>
-					<div class="form-group">
-						<label for="org_slug">Portal Slug</label>
-						<input type="text" id="org_slug" name="org_slug" class="form-control" placeholder="e.g. st-andrews" pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" required/>
-						<p class="form-hint">Lowercase letters, numbers, and hyphens only. Used in your election URL.</p>
+					<div class="form-row-2">
+						<div class="form-group">
+							<label for="allowed_domain">Official Email Domain (optional)</label>
+							<input type="text" id="allowed_domain" name="allowed_domain" class="form-control" placeholder="e.g. standrews.ac.ke"/>
+						</div>
+						<div class="form-group">
+							<label for="owner_name">Administrator Full Name</label>
+							<input type="text" id="owner_name" name="owner_name" class="form-control" placeholder="e.g. Grace Wanjiku" required/>
+						</div>
 					</div>
-					<div class="form-group">
-						<label for="allowed_domain">Official Email Domain (optional)</label>
-						<input type="text" id="allowed_domain" name="allowed_domain" class="form-control" placeholder="e.g. standrews.ac.ke"/>
+					<div class="form-row-2">
+						<div class="form-group">
+							<label for="owner_email">Administrator Email</label>
+							<input type="email" id="owner_email" name="owner_email" class="form-control" placeholder="admin@standrews.ac.ke" required/>
+						</div>
+						<div class="form-group">
+							<label for="password">Password</label>
+							<input type="password" id="password" name="password" class="form-control" minlength="8" placeholder="Minimum 8 characters" required/>
+						</div>
 					</div>
-					<div class="form-group">
-						<label for="owner_name">Administrator Full Name</label>
-						<input type="text" id="owner_name" name="owner_name" class="form-control" placeholder="e.g. Grace Wanjiku" required/>
-					</div>
-					<div class="form-group">
-						<label for="owner_email">Administrator Email</label>
-						<input type="email" id="owner_email" name="owner_email" class="form-control" placeholder="admin@standrews.ac.ke" required/>
-					</div>
-					<div class="form-group">
-						<label for="password">Password</label>
-						<input type="password" id="password" name="password" class="form-control" minlength="8" placeholder="Minimum 8 characters" required/>
-					</div>
-					<button type="submit" class="btn-primary btn-accent">Create Organization Workspace</button>
+					<button type="submit" class="btn-primary btn-accent btn-mt">Create Organization Workspace</button>
 				</form>
 			</div>
 
 			<div class="card-panel">
-				<h3 style="font-size:1.08rem;font-weight:700;margin-bottom:12px;">How an Election Runs</h3>
-				<div style="display:flex;flex-direction:column;gap:16px;">
+				<div class="panel-header panel-header-tight">
+					<div>
+						<h3 class="panel-title">How an Election Runs</h3>
+						<p class="panel-subtitle">Four controlled stages from draft setup to certified results.</p>
+					</div>
+				</div>
+				<div class="workflow-list">
 					<div class="step-item">
 						<div class="step-num">1</div>
 						<div>
@@ -101,10 +114,8 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 						</div>
 					</div>
 				</div>
-				<div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
-					<p style="font-size:0.84rem;color:var(--text-secondary);">
-						Already registered? Open your organization link at <code>/o/your-slug/admin/login</code>.
-					</p>
+				<div class="callout-footer">
+					Already registered? Open your organization link at <code>/o/your-slug/admin/login</code>.
 				</div>
 			</div>
 		</div>
