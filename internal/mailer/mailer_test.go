@@ -3,6 +3,7 @@ package mailer
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -42,12 +43,34 @@ func TestValidateEmailAndEscaping(t *testing.T) {
 	}
 
 	cs := NewConsoleSender()
-	if err := cs.SendOTP(context.Background(), OTPMessage{To: valid, OrgName: "Kabarak", Code: "654321"}); err != nil {
+	var defaultLog string
+	cs.LogFunc = func(format string, args ...any) {
+		defaultLog = fmt.Sprintf(format, args...)
+	}
+	if err := cs.SendOTP(context.Background(), OTPMessage{To: valid, OrgName: "Kabarak", Purpose: "Login", Code: "654321"}); err != nil {
 		t.Fatalf("ConsoleSender failed: %v", err)
 	}
 	last, ok := cs.Last()
 	if !ok || last.Code != "654321" {
 		t.Fatal("expected ConsoleSender to capture sent OTP")
+	}
+	if strings.Contains(defaultLog, "654321") {
+		t.Fatalf("expected PrintCode=false not to log OTP code, got %q", defaultLog)
+	}
+
+	var devLog string
+	cs.PrintCode = true
+	cs.LogFunc = func(format string, args ...any) {
+		devLog = fmt.Sprintf(format, args...)
+	}
+	if err := cs.SendOTP(context.Background(), OTPMessage{To: valid, OrgName: "Kabarak", Purpose: "Login", Code: "654321"}); err != nil {
+		t.Fatalf("ConsoleSender with PrintCode failed: %v", err)
+	}
+	if !strings.Contains(devLog, "654321") {
+		t.Fatalf("expected PrintCode=true to log OTP code, got %q", devLog)
+	}
+	if strings.Contains(devLog, valid) || !strings.Contains(devLog, "st***@school.ac.ke") {
+		t.Fatalf("expected PrintCode=true to keep email masked, got %q", devLog)
 	}
 }
 

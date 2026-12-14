@@ -9,9 +9,10 @@ import (
 
 // ConsoleSender records masked send logs for local development and exposes sent messages to unit tests.
 type ConsoleSender struct {
-	mu      sync.Mutex
-	Sent    []OTPMessage
-	LogFunc func(format string, args ...any)
+	mu        sync.Mutex
+	Sent      []OTPMessage
+	PrintCode bool
+	LogFunc   func(format string, args ...any)
 }
 
 func NewConsoleSender() *ConsoleSender {
@@ -31,7 +32,11 @@ func (c *ConsoleSender) SendOTP(_ context.Context, msg OTPMessage) error {
 	c.mu.Unlock()
 
 	if c.LogFunc != nil {
-		c.LogFunc("[mailer:console] OTP dispatched to %s (%s)", MaskEmail(to), msg.Purpose)
+		if c.PrintCode {
+			c.LogFunc("[mailer:console] OTP dispatched to %s (%s) — DEV CODE: %s", MaskEmail(to), msg.Purpose, msg.Code)
+		} else {
+			c.LogFunc("[mailer:console] OTP dispatched to %s (%s)", MaskEmail(to), msg.Purpose)
+		}
 	}
 	return nil
 }
