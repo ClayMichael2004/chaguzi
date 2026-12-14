@@ -21,13 +21,13 @@ templ AdminBuilderPage(
 	objStore storage.ObjectStore,
 ) {
 	@Layout(meta) {
-		<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
-			<div>
-				<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-					<h2 style="font-size:1.35rem;font-weight:700;">{ el.Title } — Ballot & Roll</h2>
+		<div class="page-header">
+			<div class="page-header-main">
+				<div class="page-title-row">
+					<h2 class="page-title">{ el.Title } — Ballot & Roll</h2>
 					@StatusBadge(el.Status)
 				</div>
-				<p style="color:var(--text-secondary);font-size:0.85rem;">
+				<p class="page-subtitle">
 					if el.Status == domain.StatusDraft {
 						Add any categories, posts, eligibility tags, candidates, and voters. Nothing is restricted while in DRAFT.
 					} else {
@@ -35,7 +35,9 @@ templ AdminBuilderPage(
 					}
 				</p>
 			</div>
-			<a href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()) } class="cat-pill active">Back to Dashboard</a>
+			<div class="page-actions">
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()) } class="cat-pill active">Back to Dashboard</a>
+			</div>
 		</div>
 
 		if el.Status != domain.StatusDraft {
@@ -47,9 +49,15 @@ templ AdminBuilderPage(
 		<!-- Category & Post Builder -->
 		<div class="two-col-grid">
 			<div class="card-panel">
-				<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:12px;">Categories ({ fmt.Sprintf("%d", len(categories)) })</h3>
+				<div class="panel-header panel-header-tight">
+					<div>
+						<h3 class="panel-title">Categories</h3>
+						<p class="panel-subtitle">Logical ballot divisions for positions.</p>
+					</div>
+					<span class="count-pill">{ fmt.Sprintf("%d", len(categories)) }</span>
+				</div>
 				if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/categories") } method="POST" style="margin-bottom:18px;background:#fafafa;padding:14px;border-radius:var(--radius-sm);border:1px solid var(--border);">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/categories") } method="POST" class="inset-form">
 						@CSRFField()
 						<div class="form-group">
 							<label for="cat_name">Category Name</label>
@@ -62,17 +70,17 @@ templ AdminBuilderPage(
 						<button type="submit" class="btn-primary">Add Category</button>
 					</form>
 				}
-				<div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
+				<div class="entity-list">
 					for _, c := range categories {
-						<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
-							<div>
-								<strong style="font-size:0.9rem;">{ c.Name }</strong>
+						<div class="entity-row">
+							<div class="entity-row-main">
+								<div class="entity-row-title">{ c.Name }</div>
 								if c.Description != "" {
-									<p style="font-size:0.78rem;color:var(--text-secondary);">{ c.Description }</p>
+									<p class="entity-row-meta">{ c.Description }</p>
 								}
 							</div>
 							if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-								<div style="display:flex;gap:6px;">
+								<div class="entity-row-actions">
 									<button
 										type="button"
 										class="btn-sm-edit"
@@ -92,39 +100,47 @@ templ AdminBuilderPage(
 						</div>
 					}
 					if len(categories) == 0 {
-						<p style="font-size:0.84rem;color:var(--text-secondary);">No categories created yet.</p>
+						<p class="muted-text">No categories created yet.</p>
 					}
 				</div>
 			</div>
 
 			<div class="card-panel">
-				<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:12px;">Posts / Positions ({ fmt.Sprintf("%d", len(positions)) })</h3>
+				<div class="panel-header panel-header-tight">
+					<div>
+						<h3 class="panel-title">Posts / Positions</h3>
+						<p class="panel-subtitle">Contested seats and optional eligibility tag filters.</p>
+					</div>
+					<span class="count-pill">{ fmt.Sprintf("%d", len(positions)) }</span>
+				</div>
 				if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions") } method="POST" style="margin-bottom:18px;background:#fafafa;padding:14px;border-radius:var(--radius-sm);border:1px solid var(--border);">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions") } method="POST" class="inset-form">
 						@CSRFField()
-						<div class="form-group">
-							<label for="pos_cat">Category</label>
-							<select id="pos_cat" name="category_id" class="form-control" required>
-								for _, c := range categories {
-									<option value={ c.ID.String() }>{ c.Name }</option>
-								}
-							</select>
-						</div>
-						<div class="form-group">
-							<label for="pos_title">Post Title</label>
-							<input type="text" id="pos_title" name="title" placeholder="e.g. Guild President or PWD Representative" class="form-control" required/>
+						<div class="form-row-2">
+							<div class="form-group">
+								<label for="pos_cat">Category</label>
+								<select id="pos_cat" name="category_id" class="form-control" required>
+									for _, c := range categories {
+										<option value={ c.ID.String() }>{ c.Name }</option>
+									}
+								</select>
+							</div>
+							<div class="form-group">
+								<label for="pos_title">Post Title</label>
+								<input type="text" id="pos_title" name="title" placeholder="e.g. Guild President" class="form-control" required/>
+							</div>
 						</div>
 						<div class="form-group">
 							<label for="pos_tags">Required Eligibility Tags (optional)</label>
 							<input type="text" id="pos_tags" name="required_tags" placeholder="e.g. group:pwd or faculty:computing" class="form-control"/>
 							<p class="form-hint">Comma-separated tags. Leave blank to allow all eligible voters.</p>
 						</div>
-						<div class="form-group" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
-							<label style="display:flex;align-items:center;gap:6px;margin-bottom:0;cursor:pointer;">
+						<div class="checkbox-row">
+							<label class="checkbox-field">
 								<input type="checkbox" name="allow_abstain" value="1" checked/>
 								Allow Abstain
 							</label>
-							<label style="display:flex;align-items:center;gap:6px;margin-bottom:0;cursor:pointer;">
+							<label class="checkbox-field">
 								<input type="checkbox" name="randomize_order" value="1" checked/>
 								Randomize Candidate Order
 							</label>
@@ -132,14 +148,16 @@ templ AdminBuilderPage(
 						<button type="submit" class="btn-primary">Add Position</button>
 					</form>
 				}
-				<div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
+				<div class="entity-list">
 					for _, p := range positions {
-						<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
-							<div>
-								<strong style="font-size:0.9rem;">{ p.Title }</strong>
-								<span style="font-size:0.78rem;color:var(--text-secondary);"> ({ p.CategoryName })</span>
+						<div class="entity-row">
+							<div class="entity-row-main">
+								<div class="entity-row-title">
+									{ p.Title }
+									<span class="muted-text">({ p.CategoryName })</span>
+								</div>
 								if len(p.RequiredTags) > 0 {
-									<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
+									<div class="tag-row">
 										for _, tag := range p.RequiredTags {
 											<span class="badge-tag">{ tag }</span>
 										}
@@ -147,25 +165,32 @@ templ AdminBuilderPage(
 								}
 							</div>
 							if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions/" + p.ID.String() + "/delete") } method="POST" data-confirm-title="Remove Position" data-confirm-message="Remove this position and its candidates?">
-									@CSRFField()
-									<button type="submit" class="btn-sm-danger">Remove</button>
-								</form>
+								<div class="entity-row-actions">
+									<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions/" + p.ID.String() + "/delete") } method="POST" data-confirm-title="Remove Position" data-confirm-message="Remove this position and its candidates?">
+										@CSRFField()
+										<button type="submit" class="btn-sm-danger">Remove</button>
+									</form>
+								</div>
 							}
 						</div>
 					}
 					if len(positions) == 0 {
-						<p style="font-size:0.84rem;color:var(--text-secondary);">No positions created yet.</p>
+						<p class="muted-text">No positions created yet.</p>
 					}
 				</div>
 			</div>
 		</div>
 
 		<!-- Add Candidate & Candidate Table (Zero Live Vote Counts) -->
-		<div class="two-col-grid">
-			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+		if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+			<div class="builder-candidates-grid">
 				<div class="card-panel">
-					<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:14px;">Add Candidate</h3>
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Add Candidate</h3>
+							<p class="panel-subtitle">Register a candidate to a contested position.</p>
+						</div>
+					</div>
 					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates") } method="POST" enctype="multipart/form-data">
 						@CSRFField()
 						<div class="form-group">
@@ -192,66 +217,25 @@ templ AdminBuilderPage(
 							<label for="cand_photo">Candidate Photo (JPEG/PNG, max 4MB)</label>
 							<input type="file" id="cand_photo" name="photo" accept="image/jpeg,image/png" class="form-control"/>
 						</div>
-						<button type="submit" class="btn-primary btn-accent">Add Candidate</button>
+						<button type="submit" class="btn-primary btn-accent btn-mt">Add Candidate</button>
 					</form>
 				</div>
-			}
 
-			<div class="card-panel">
-				<h3 style="font-size:1.05rem;font-weight:700;margin-bottom:14px;">Registered Candidates ({ fmt.Sprintf("%d", len(candidates)) })</h3>
-				<div class="table-responsive">
-					<table class="table-custom">
-						<thead>
-							<tr>
-								<th>Photo</th>
-								<th>Name</th>
-								<th>Position</th>
-								<th>Department</th>
-								if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-									<th>Action</th>
-								}
-							</tr>
-						</thead>
-						<tbody>
-							for _, cand := range candidates {
-								<tr>
-									<td>
-										if cand.PhotoKey != "" && objStore != nil {
-											<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } style="width:36px;height:36px;border-radius:50%;object-fit:cover;"/>
-										} else {
-											<div style="width:36px;height:36px;border-radius:50%;background:#f4f4f5;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;">{ initials(cand.FullName) }</div>
-										}
-									</td>
-									<td><strong>{ cand.FullName }</strong></td>
-									<td>{ cand.PositionName }</td>
-									<td>{ cand.Department }</td>
-									if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-										<td>
-											<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates/" + cand.ID.String() + "/delete") } method="POST" data-confirm-title="Remove Candidate" data-confirm-message="Remove this candidate from the ballot?">
-												@CSRFField()
-												<button type="submit" class="btn-sm-danger">Remove</button>
-											</form>
-										</td>
-									}
-								</tr>
-							}
-							if len(candidates) == 0 {
-								<tr>
-									<td colspan="5" style="text-align:center;color:var(--text-secondary);">No candidates added yet.</td>
-								</tr>
-							}
-						</tbody>
-					</table>
-				</div>
+				@candidateTableCard(org, adminUser, el, candidates, objStore)
 			</div>
-		</div>
+		} else {
+			@candidateTableCard(org, adminUser, el, candidates, objStore)
+		}
 
 		<!-- Voter Roll Panel -->
 		<div class="card-panel">
-			<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+			<div class="panel-header">
 				<div>
-					<h3 style="font-size:1.05rem;font-weight:700;">Eligible Voter Roll ({ fmt.Sprintf("%d", eligibleCount) } registered)</h3>
-					<p style="font-size:0.8rem;color:var(--text-secondary);">Upload a CSV with columns: email, full_name, tags (for restricted posts).</p>
+					<div class="panel-title-row">
+						<h3 class="panel-title">Eligible Voter Roll</h3>
+						<span class="count-pill">{ fmt.Sprintf("%d registered", eligibleCount) }</span>
+					</div>
+					<p class="panel-subtitle">Upload a CSV with columns: email, full_name, tags (for restricted posts).</p>
 				</div>
 				if el.VoterRollHash != "" {
 					<span class="badge-status LOCKED">Roll Frozen</span>
@@ -259,8 +243,8 @@ templ AdminBuilderPage(
 			</div>
 
 			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-				<div class="two-col-grid" style="margin-bottom:16px;">
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters/csv") } method="POST" enctype="multipart/form-data" style="background:#fafafa;padding:14px;border-radius:var(--radius-sm);border:1px solid var(--border);">
+				<div class="two-col-grid">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters/csv") } method="POST" enctype="multipart/form-data" class="inset-form inset-form-bare">
 						@CSRFField()
 						<div class="form-group">
 							<label for="voter_csv">Import Voter Roll CSV</label>
@@ -270,17 +254,20 @@ templ AdminBuilderPage(
 						<button type="submit" class="btn-primary">Upload CSV</button>
 					</form>
 
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters") } method="POST" style="background:#fafafa;padding:14px;border-radius:var(--radius-sm);border:1px solid var(--border);">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters") } method="POST" class="inset-form inset-form-bare">
 						@CSRFField()
 						<div class="form-group">
 							<label for="voter_email">Add Single Voter</label>
 							<input type="email" id="voter_email" name="email" placeholder="voter@school.ac.ke" class="form-control" required/>
 						</div>
-						<div class="form-group">
-							<label for="voter_name">Full Name & Tags (optional)</label>
-							<div style="display:flex;gap:8px;">
+						<div class="form-row-2">
+							<div class="form-group">
+								<label for="voter_name">Full Name (optional)</label>
 								<input type="text" id="voter_name" name="full_name" placeholder="Full name" class="form-control"/>
-								<input type="text" name="tags" placeholder="tags (e.g. group:pwd)" class="form-control"/>
+							</div>
+							<div class="form-group">
+								<label for="voter_tags">Tags (optional)</label>
+								<input type="text" id="voter_tags" name="tags" placeholder="e.g. group:pwd" class="form-control"/>
 							</div>
 						</div>
 						<button type="submit" class="btn-primary btn-secondary">Add Voter</button>
@@ -308,7 +295,7 @@ templ AdminBuilderPage(
 									if v.EmailPlain != "" {
 										{ v.EmailPlain }
 									} else {
-										<span style="color:var(--text-secondary);">Purged ({ v.EmailHash[:12] }...)</span>
+										<span class="muted-text">Purged ({ v.EmailHash[:12] }...)</span>
 									}
 								</td>
 								<td>{ v.FullName }</td>
@@ -332,7 +319,7 @@ templ AdminBuilderPage(
 						}
 						if len(voters) == 0 {
 							<tr>
-								<td colspan="5" style="text-align:center;color:var(--text-secondary);">No voters imported yet.</td>
+								<td colspan="5" class="table-empty">No voters imported yet.</td>
 							</tr>
 						}
 					</tbody>
@@ -341,24 +328,91 @@ templ AdminBuilderPage(
 		</div>
 
 		<!-- Edit Category Modal -->
-		<div class="modal-overlay" id="editCategoryModal">
-			<div class="modal-card">
-				<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
-				<h3 class="modal-title">Edit Category</h3>
-				<p class="modal-subtitle">Update category name and description.</p>
+		<div class="modal-overlay" id="editCategoryModal" role="dialog" aria-modal="true" aria-labelledby="editCategoryModalTitle">
+			<div class="modal-card modal-card-sm">
+				<div class="modal-header">
+					<div class="modal-header-text">
+						<h3 class="modal-title" id="editCategoryModalTitle">Edit Category</h3>
+						<p class="modal-subtitle">Update category name and description.</p>
+					</div>
+					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close modal">
+						@CloseIcon()
+					</button>
+				</div>
 				<form id="editCategoryForm" action="" method="POST">
 					@CSRFField()
-					<div class="form-group">
-						<label for="editCategoryName">Category Name</label>
-						<input type="text" id="editCategoryName" name="name" class="form-control" required/>
+					<div class="modal-body">
+						<div class="form-group">
+							<label for="editCategoryName">Category Name</label>
+							<input type="text" id="editCategoryName" name="name" class="form-control" required/>
+						</div>
+						<div class="form-group">
+							<label for="editCategoryDesc">Description</label>
+							<input type="text" id="editCategoryDesc" name="description" class="form-control"/>
+						</div>
 					</div>
-					<div class="form-group">
-						<label for="editCategoryDesc">Description</label>
-						<input type="text" id="editCategoryDesc" name="description" class="form-control"/>
+					<div class="modal-footer">
+						<button type="button" class="btn-primary btn-secondary" data-modal-close="1">Cancel</button>
+						<button type="submit" class="btn-primary">Save Category</button>
 					</div>
-					<button type="submit" class="btn-primary">Save Category</button>
 				</form>
 			</div>
 		</div>
 	}
+}
+
+templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.Election, candidates []domain.Candidate, objStore storage.ObjectStore) {
+	<div class="card-panel">
+		<div class="panel-header panel-header-tight">
+			<div>
+				<h3 class="panel-title">Registered Candidates</h3>
+				<p class="panel-subtitle">Approved candidates listed by position.</p>
+			</div>
+			<span class="count-pill">{ fmt.Sprintf("%d", len(candidates)) }</span>
+		</div>
+		<div class="table-responsive">
+			<table class="table-custom">
+				<thead>
+					<tr>
+						<th>Photo</th>
+						<th>Name</th>
+						<th>Position</th>
+						<th>Department</th>
+						if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+							<th>Action</th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, cand := range candidates {
+						<tr>
+							<td>
+								if cand.PhotoKey != "" && objStore != nil {
+									<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="avatar-sm"/>
+								} else {
+									<div class="avatar-sm avatar-fallback">{ initials(cand.FullName) }</div>
+								}
+							</td>
+							<td><strong>{ cand.FullName }</strong></td>
+							<td>{ cand.PositionName }</td>
+							<td>{ cand.Department }</td>
+							if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+								<td>
+									<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates/" + cand.ID.String() + "/delete") } method="POST" data-confirm-title="Remove Candidate" data-confirm-message="Remove this candidate from the ballot?">
+										@CSRFField()
+										<button type="submit" class="btn-sm-danger">Remove</button>
+									</form>
+								</td>
+							}
+						</tr>
+					}
+					if len(candidates) == 0 {
+						<tr>
+							<td colspan="5" class="table-empty">No candidates added yet.</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	</div>
 }
