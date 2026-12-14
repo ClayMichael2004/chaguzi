@@ -65,8 +65,8 @@ templ VoterPortalPage(
 		</div>
 
 		if el.Status == domain.StatusOpen {
-			<div class="portal-open-grid">
-				<div class="card-panel">
+			<div class="grid-12">
+				<div class="card-panel col-span-7">
 					<h3 class="panel-title-upper">How to Cast Your Ballot</h3>
 					<div class="workflow-list">
 						<div class="step-item">
@@ -91,15 +91,19 @@ templ VoterPortalPage(
 							</div>
 						</div>
 					</div>
+					<div class="callout-footer">
+						Your email verifies eligibility only. Once issued, blind-signed tokens mathematically unlink your ballot from your identity.
+					</div>
 				</div>
 
-				<div class="auth-wrap auth-wrap-flat">
+				<div class="auth-wrap auth-wrap-flat col-span-5">
 					<div class="card-panel auth-card">
 						if errorMsg != "" {
 							<div class="alert-box danger">{ errorMsg }</div>
 						}
 						if !pendingOTP {
 							<div class="auth-header">
+								<span class="auth-step-kicker">Step 1 of 2 · Email</span>
 								<h3 class="auth-title">Verify Voter Eligibility</h3>
 								<p class="auth-subtitle">No password or account setup required.</p>
 							</div>
@@ -114,6 +118,7 @@ templ VoterPortalPage(
 							</form>
 						} else {
 							<div class="auth-header">
+								<span class="auth-step-kicker">Step 2 of 2 · Security Code</span>
 								<h3 class="auth-title">Enter Verification Code</h3>
 								<p class="auth-subtitle">If that email is eligible and has not voted, a 6-digit code was sent.</p>
 							</div>

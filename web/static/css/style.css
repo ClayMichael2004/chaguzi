@@ -285,6 +285,10 @@ textarea:focus-visible,
   align-items: stretch;
 }
 
+.grid-12:last-child {
+  margin-bottom: 0;
+}
+
 .grid-12 > .card-panel {
   margin-bottom: 0;
   display: flex;
