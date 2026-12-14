@@ -15,10 +15,20 @@
     var sections = Array.prototype.slice.call(document.querySelectorAll(".ballot-position-section"));
     var reviewBtn = document.getElementById("openReviewBtn");
     var statusLabel = document.getElementById("ballotProgressText");
+    var progressFill = document.getElementById("ballotMiniFill");
     var reviewModal = document.getElementById("reviewBallotModal");
     var reviewList = document.getElementById("reviewSummaryList");
     var finalSubmitBtn = document.getElementById("confirmCastBallotBtn");
     var castStatusBox = document.getElementById("castStatusBanner");
+
+    function showReviewModal(trigger) {
+      if (!reviewModal) return;
+      if (window.chaguziOpenModal) {
+        window.chaguziOpenModal(reviewModal, trigger);
+      } else {
+        reviewModal.classList.add("active");
+      }
+    }
 
     function updateProgress() {
       var done = 0;
@@ -29,6 +39,10 @@
       });
       if (statusLabel) {
         statusLabel.textContent = done + " of " + sections.length + " positions selected";
+      }
+      if (progressFill) {
+        var pct = sections.length > 0 ? Math.round((done * 100) / sections.length) : 0;
+        progressFill.style.width = pct + "%";
       }
       if (reviewBtn) {
         reviewBtn.disabled = done !== sections.length;
@@ -87,6 +101,11 @@
           abstainBtn.textContent = "Abstain";
         }
       }
+      var statusPill = sec.querySelector(".section-status");
+      if (statusPill) {
+        statusPill.classList.add("is-selected");
+        statusPill.textContent = isAbstain ? "Abstaining" : "Selected";
+      }
     }
 
     if (reviewBtn) {
@@ -98,18 +117,19 @@
           var posTitle = sec.getAttribute("data-position-title");
           var sel = selections[posID];
           var row = document.createElement("div");
-          row.style.cssText = "display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #e4e4e7;font-size:0.86rem;";
+          row.className = "review-row";
           var left = document.createElement("span");
+          left.className = "review-row-label";
           left.textContent = posTitle;
-          left.style.color = "#71717a";
           var right = document.createElement("strong");
+          right.className = "review-row-value";
           right.textContent = sel ? sel.candidateName : "None";
           row.appendChild(left);
           row.appendChild(right);
           reviewList.appendChild(row);
         });
-        if (castStatusBox) castStatusBox.style.display = "none";
-        if (reviewModal) reviewModal.classList.add("active");
+        if (castStatusBox) castStatusBox.classList.add("hidden");
+        showReviewModal(reviewBtn);
       });
     }
 
@@ -198,8 +218,8 @@
     // Resume crash-safe pending ballot if user refreshed mid-cast
     var existingPending = loadPending();
     if (existingPending && existingPending.length > 0 && castStatusBox) {
-      if (reviewModal) reviewModal.classList.add("active");
-      castStatusBox.style.display = "block";
+      showReviewModal();
+      castStatusBox.classList.remove("hidden");
       castStatusBox.textContent = "Resuming interrupted ballot submission...";
       submitBundle(existingPending).catch(function (err) {
         castStatusBox.textContent = err.message;
@@ -211,7 +231,7 @@
         finalSubmitBtn.disabled = true;
         finalSubmitBtn.textContent = "Sealing and Casting Ballot...";
         if (castStatusBox) {
-          castStatusBox.style.display = "block";
+          castStatusBox.classList.remove("hidden");
           castStatusBox.textContent = "Generating blind tokens and encrypting choices...";
         }
 
