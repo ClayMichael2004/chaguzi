@@ -16,13 +16,16 @@
     svg.setAttribute("viewBox", "0 0 16 16");
     svg.setAttribute("fill", "none");
     svg.setAttribute("aria-hidden", "true");
-    var path = document.createElementNS(svgNS, "path");
-    path.setAttribute("d", pathD);
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", String(strokeWidth || 1.75));
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(path);
+    var paths = Array.isArray(pathD) ? pathD : [pathD];
+    paths.forEach(function (d) {
+      var path = document.createElementNS(svgNS, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", String(strokeWidth || 1.75));
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(path);
+    });
     return svg;
   }
 
@@ -135,11 +138,12 @@
 
     wrapper.classList.toggle("is-up", shouldFlip);
 
-    // Inside horizontal scroll wrappers (e.g. tables), escape overflow clipping via fixed placement.
-    if (wrapper.closest(".table-responsive")) {
+    // Escape overflow clipping inside horizontal scroll tables and scrollable modal bodies.
+    if (wrapper.closest(".table-responsive") || wrapper.closest(".modal-body")) {
+      var minW = Math.max(rect.width, 180);
       menu.style.position = "fixed";
-      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 180) - 8)) + "px";
-      menu.style.width = Math.max(rect.width, 180) + "px";
+      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - minW - 8)) + "px";
+      menu.style.width = minW + "px";
       if (shouldFlip) {
         menu.style.top = "auto";
         menu.style.bottom = window.innerHeight - rect.top + 6 + "px";
@@ -344,6 +348,55 @@
     selectEl.addEventListener("change", syncDisplay);
   }
 
+  function initPasswordToggle(input) {
+    if (!input || input.dataset.pwEnhanced === "1") return;
+    input.dataset.pwEnhanced = "1";
+
+    var wrap = document.createElement("div");
+    wrap.className = "password-wrap";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "password-toggle";
+    btn.setAttribute("aria-label", "Show password");
+
+    var eyePaths = [
+      "M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z",
+      "M8 10a2 2 0 100-4 2 2 0 000 4z"
+    ];
+    var eyeOffPaths = [
+      "M2 2l12 12",
+      "M6.6 6.6A2 2 0 009.4 9.4",
+      "M1.5 8s2.5-4.5 6.5-4.5c1.1 0 2.1.3 3 .8",
+      "M14.5 8s-2.5 4.5-6.5 4.5c-1.1 0-2.1-.3-3-.8"
+    ];
+
+    function renderIcon(visible) {
+      btn.textContent = "";
+      btn.appendChild(createSVGIcon(visible ? eyeOffPaths : eyePaths, 15, 1.5));
+      btn.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+    }
+
+    renderIcon(false);
+    btn.addEventListener("click", function () {
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      renderIcon(show);
+    });
+    wrap.appendChild(btn);
+  }
+
+  function slugifyValue(raw) {
+    return (raw || "")
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48);
+  }
+
   function dismissToast(toast) {
     if (!toast || toast.dataset.dismissed === "1") return;
     toast.dataset.dismissed = "1";
@@ -352,6 +405,15 @@
       toast.remove();
     }, 230);
   }
+
+  // Re-enable submit buttons if browser restores page from bfcache
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll('form button[type="submit"][data-submitting="1"]').forEach(function (btn) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      delete btn.dataset.submitting;
+    });
+  });
 
   document.addEventListener("DOMContentLoaded", function () {
     // Navbar subtle scroll shadow
@@ -397,10 +459,75 @@
       });
     });
 
-    // Initialize accessible custom dropdowns
+    // Initialize accessible custom dropdowns & password visibility toggles
     document.querySelectorAll("select.form-control").forEach(initCustomSelect);
+    document.querySelectorAll('input[type="password"].form-control').forEach(initPasswordToggle);
 
-    // Close custom dropdowns on outside click, resize, or table scroll
+    // Auto-slug helper for workspace and election creation forms
+    document.querySelectorAll("[data-slug-source]").forEach(function (sourceEl) {
+      var targetID = sourceEl.getAttribute("data-slug-source");
+      var targetEl = targetID ? document.getElementById(targetID) : null;
+      if (!targetEl) return;
+
+      targetEl.addEventListener("input", function () {
+        targetEl.dataset.manualEdit = targetEl.value.trim() !== "" ? "1" : "";
+      });
+      sourceEl.addEventListener("input", function () {
+        if (targetEl.dataset.manualEdit === "1") return;
+        targetEl.value = slugifyValue(sourceEl.value);
+      });
+    });
+
+    // Returning organization quick-jump redirect
+    var quickJumpForm = document.getElementById("orgQuickJumpForm");
+    if (quickJumpForm) {
+      quickJumpForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var input = document.getElementById("orgQuickJumpSlug");
+        var slug = slugifyValue(input ? input.value : "");
+        if (!slug) {
+          if (input) input.focus();
+          return;
+        }
+        window.location.href = "/o/" + encodeURIComponent(slug) + "/admin/login";
+      });
+    }
+
+    // OTP numeric input sanitizer (handles copy-paste with spaces/hyphens)
+    document.querySelectorAll(".otp-input").forEach(function (otpEl) {
+      otpEl.addEventListener("input", function () {
+        var digits = otpEl.value.replace(/\D+/g, "").slice(0, 6);
+        if (otpEl.value !== digits) {
+          otpEl.value = digits;
+        }
+      });
+    });
+
+    // Live table filtering for candidates, voter roll, and audit log
+    document.querySelectorAll("[data-table-filter]").forEach(function (input) {
+      var tableID = input.getAttribute("data-table-filter");
+      var table = tableID ? document.getElementById(tableID) : null;
+      if (!table) return;
+
+      var rows = Array.prototype.slice.call(table.querySelectorAll("tbody tr[data-filter-row]"));
+      var emptyRow = table.querySelector("tbody tr[data-filter-empty]");
+
+      input.addEventListener("input", function () {
+        var q = input.value.toLowerCase().trim();
+        var visible = 0;
+        rows.forEach(function (row) {
+          var hay = (row.getAttribute("data-filter-text") || row.textContent || "").toLowerCase();
+          var match = q === "" || hay.indexOf(q) !== -1;
+          row.classList.toggle("hidden", !match);
+          if (match) visible++;
+        });
+        if (emptyRow) {
+          emptyRow.classList.toggle("hidden", !(q !== "" && visible === 0));
+        }
+      });
+    });
+
+    // Close custom dropdowns on outside click, resize, or scrollable container scroll
     document.addEventListener("click", function (e) {
       if (!e.target.closest || !e.target.closest(".ch-select")) {
         closeAllCustomSelects();
@@ -409,7 +536,7 @@
     window.addEventListener("resize", function () {
       closeAllCustomSelects();
     });
-    document.querySelectorAll(".table-responsive").forEach(function (wrap) {
+    document.querySelectorAll(".table-responsive, .modal-body").forEach(function (wrap) {
       wrap.addEventListener("scroll", function () {
         closeAllCustomSelects();
       }, { passive: true });
@@ -509,14 +636,19 @@
 
     // Prevent accidental double submissions on standard POST forms
     document.querySelectorAll("form").forEach(function (form) {
-      if (form.hasAttribute("data-confirm-message")) return;
-      form.addEventListener("submit", function () {
+      if (form.hasAttribute("data-confirm-message") || form.id === "orgQuickJumpForm") return;
+      form.addEventListener("submit", function (e) {
+        if (e.defaultPrevented) return;
         var submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn && !submitBtn.disabled) {
           submitBtn.disabled = true;
+          submitBtn.dataset.submitting = "1";
+          submitBtn.setAttribute("aria-busy", "true");
           setTimeout(function () {
             if (document.contains(submitBtn)) {
               submitBtn.disabled = false;
+              submitBtn.removeAttribute("aria-busy");
+              delete submitBtn.dataset.submitting;
             }
           }, 8000);
         }

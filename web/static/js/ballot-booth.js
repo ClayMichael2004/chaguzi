@@ -15,6 +15,7 @@
     var sections = Array.prototype.slice.call(document.querySelectorAll(".ballot-position-section"));
     var reviewBtn = document.getElementById("openReviewBtn");
     var statusLabel = document.getElementById("ballotProgressText");
+    var hintLabel = document.getElementById("ballotHintText");
     var progressFill = document.getElementById("ballotMiniFill");
     var reviewModal = document.getElementById("reviewBallotModal");
     var reviewList = document.getElementById("reviewSummaryList");
@@ -39,6 +40,11 @@
       });
       if (statusLabel) {
         statusLabel.textContent = done + " of " + sections.length + " positions selected";
+      }
+      if (hintLabel) {
+        hintLabel.textContent = done === sections.length
+          ? "All positions selected — ready to cast"
+          : "Select all positions to review";
       }
       if (progressFill) {
         var pct = sections.length > 0 ? Math.round((done * 100) / sections.length) : 0;
@@ -105,6 +111,10 @@
       if (statusPill) {
         statusPill.classList.add("is-selected");
         statusPill.textContent = isAbstain ? "Abstaining" : "Selected";
+      }
+      var navChip = document.querySelector('.ballot-nav-chip[data-nav-pos="' + posID + '"]');
+      if (navChip) {
+        navChip.classList.add("is-done");
       }
     }
 
