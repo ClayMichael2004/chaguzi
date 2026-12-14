@@ -29,6 +29,12 @@ func csrfToken(ctx context.Context) string {
 	return middleware.CSRFToken(ctx)
 }
 
+templ CloseIcon() {
+	<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+		<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"></path>
+	</svg>
+}
+
 templ Layout(meta PageMeta) {
 	<!DOCTYPE html>
 	<html lang="en">
@@ -40,83 +46,107 @@ templ Layout(meta PageMeta) {
 			<link rel="stylesheet" href="/static/css/style.css"/>
 		</head>
 		<body>
-			<nav class="navbar">
-				<a href={ templ.SafeURL(brandHref(meta.OrgSlug)) } class="nav-brand">
-					if meta.OrgLogoURL != "" {
-						<img src={ meta.OrgLogoURL } alt={ meta.OrgName } class="nav-logo"/>
-					}
-					<div>
-						<h1>
-							if meta.OrgName != "" {
-								{ meta.OrgName }
-							} else {
-								Chaguzi
-							}
-						</h1>
-						<span>
-							if meta.Subtitle != "" {
-								{ meta.Subtitle }
-							} else {
-								Official E-Voting Portal
-							}
-						</span>
-					</div>
-				</a>
-				<div class="nav-links">
-					for _, link := range meta.NavLinks {
-						if link.Danger {
-							<a href={ templ.SafeURL(link.Href) } class="nav-link nav-link-danger">{ link.Label }</a>
-						} else if link.Active {
-							<a href={ templ.SafeURL(link.Href) } class="nav-link active">{ link.Label }</a>
-						} else {
-							<a href={ templ.SafeURL(link.Href) } class="nav-link">{ link.Label }</a>
+			<nav class="navbar" aria-label="Primary Navigation">
+				<div class="navbar-inner">
+					<a href={ templ.SafeURL(brandHref(meta.OrgSlug)) } class="nav-brand">
+						if meta.OrgLogoURL != "" {
+							<img src={ meta.OrgLogoURL } alt={ meta.OrgName } class="nav-logo"/>
 						}
-					}
-					if len(meta.NavLinks) == 0 && meta.RightNote != "" {
-						<span class="nav-meta">{ meta.RightNote }</span>
-					}
+						<div class="nav-brand-text">
+							<h1>
+								if meta.OrgName != "" {
+									{ meta.OrgName }
+								} else {
+									Chaguzi
+								}
+							</h1>
+							<span>
+								if meta.Subtitle != "" {
+									{ meta.Subtitle }
+								} else {
+									Official E-Voting Portal
+								}
+							</span>
+						</div>
+					</a>
+					<div class="nav-links">
+						for _, link := range meta.NavLinks {
+							if link.Danger {
+								<a href={ templ.SafeURL(link.Href) } class="nav-link nav-link-danger">{ link.Label }</a>
+							} else if link.Active {
+								<a href={ templ.SafeURL(link.Href) } class="nav-link active">{ link.Label }</a>
+							} else {
+								<a href={ templ.SafeURL(link.Href) } class="nav-link">{ link.Label }</a>
+							}
+						}
+						if len(meta.NavLinks) == 0 && meta.RightNote != "" {
+							<span class="nav-meta">{ meta.RightNote }</span>
+						}
+					</div>
 				</div>
 			</nav>
-			<div class="toast-container" id="toastContainer">
+			<div class="toast-container" id="toastContainer" aria-live="polite">
 				if meta.FlashMsg != "" {
-					<div class={ "toast-item " + meta.FlashType }>
+					<div class={ "toast-item " + meta.FlashType } role="status">
 						<div class="toast-content">{ meta.FlashMsg }</div>
-						<button type="button" class="toast-close" aria-label="Close">x</button>
+						<button type="button" class="toast-close" aria-label="Dismiss notification">
+							@CloseIcon()
+						</button>
 					</div>
 				}
 			</div>
 			<main class="container">
 				{ children... }
 			</main>
-			<div class="modal-overlay" id="noticeModal">
-				<div class="modal-card">
-					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
-					<h3 class="modal-title" id="noticeModalTitle">Notice</h3>
-					<p class="modal-subtitle" id="noticeModalMessage"></p>
-					<button type="button" class="btn-primary" data-modal-close="1">Close</button>
+			<div class="modal-overlay" id="noticeModal" role="dialog" aria-modal="true" aria-labelledby="noticeModalTitle">
+				<div class="modal-card modal-card-sm">
+					<div class="modal-header">
+						<div class="modal-header-text">
+							<h3 class="modal-title" id="noticeModalTitle">Notice</h3>
+						</div>
+						<button type="button" class="close-btn" data-modal-close="1" aria-label="Close modal">
+							@CloseIcon()
+						</button>
+					</div>
+					<div class="modal-body">
+						<p class="modal-message" id="noticeModalMessage"></p>
+					</div>
+					<div class="modal-footer">
+						<button type="button" class="btn-primary" data-modal-close="1">Close</button>
+					</div>
 				</div>
 			</div>
-			<div class="modal-overlay" id="confirmModal">
-				<div class="modal-card">
-					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close">x</button>
-					<h3 class="modal-title" id="confirmModalTitle">Confirm Action</h3>
-					<p class="modal-subtitle" id="confirmModalMessage">Are you sure you want to proceed?</p>
-					<div style="display:flex;gap:12px;">
+			<div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+				<div class="modal-card modal-card-sm">
+					<div class="modal-header">
+						<div class="modal-header-text">
+							<h3 class="modal-title" id="confirmModalTitle">Confirm Action</h3>
+						</div>
+						<button type="button" class="close-btn" data-modal-close="1" aria-label="Close modal">
+							@CloseIcon()
+						</button>
+					</div>
+					<div class="modal-body">
+						<p class="modal-message" id="confirmModalMessage">Are you sure you want to proceed?</p>
+					</div>
+					<div class="modal-footer">
 						<button type="button" class="btn-primary btn-secondary" data-modal-close="1">Cancel</button>
 						<button type="button" class="btn-primary btn-danger" id="confirmModalExecute">Confirm</button>
 					</div>
 				</div>
 			</div>
 			<footer>
-				<p>
-					if meta.OrgName != "" {
-						{ meta.OrgName }
-					} else {
-						Chaguzi
-					}
-					{ " - " }Institutional E-Voting Portal
-				</p>
-				<p style="margin-top:4px;font-size:0.76rem;color:#a1a1aa;">Email OTP Verification - Anonymous Blind-Signed Ballot Vault</p>
+				<div class="footer-inner">
+					<p>
+						if meta.OrgName != "" {
+							{ meta.OrgName }
+						} else {
+							Chaguzi
+						}
+						{ " — " }Institutional E-Voting Portal
+					</p>
+					<p class="footer-note">Email OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
+				</div>
 			</footer>
 			<script src="/static/js/app.js" defer></script>
 		</body>

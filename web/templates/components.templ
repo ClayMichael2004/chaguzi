@@ -15,15 +15,15 @@ templ SandboxBadge() {
 }
 
 templ EmptyState(title, message string) {
-	<div class="card-panel" style="text-align:center;padding:36px 24px;">
-		<h3 style="font-size:1rem;font-weight:700;margin-bottom:6px;">{ title }</h3>
-		<p style="font-size:0.86rem;color:var(--text-secondary);">{ message }</p>
+	<div class="card-panel empty-state">
+		<h3 class="empty-state-title">{ title }</h3>
+		<p class="empty-state-desc">{ message }</p>
 	</div>
 }
 
 templ TurnstileWidget(siteKey string) {
 	if siteKey != "" {
-		<div class="cf-turnstile" data-sitekey={ siteKey } style="margin-bottom:14px;"></div>
+		<div class="cf-turnstile turnstile-wrap" data-sitekey={ siteKey }></div>
 		<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 	}
 }
