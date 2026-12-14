@@ -3,13 +3,24 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 )
+
+func TestAssetVersionIsDeterministicAndNonEmpty(t *testing.T) {
+	v := AssetVersion()
+	if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(v) {
+		t.Fatalf("expected 12-char hex asset version, got %q", v)
+	}
+	if v2 := computeAssetVersion(); v2 != v {
+		t.Fatalf("expected deterministic asset version, got %q vs %q", v, v2)
+	}
+}
 
 func TestStaticHandlerServesAssetsWithNosniff(t *testing.T) {
 	h := StaticHandler()
 	assets := []string{
-		"/css/style.css",
+		"/css/style.css?v=" + AssetVersion(),
 		"/js/app.js",
 		"/js/ballot-crypto.js",
 		"/js/ballot-booth.js",
