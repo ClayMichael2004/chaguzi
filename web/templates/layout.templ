@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ClayMichael2004/chaguzi/internal/middleware"
+	"github.com/ClayMichael2004/chaguzi/web"
 )
 
 type NavLink struct {
@@ -43,7 +44,7 @@ templ Layout(meta PageMeta) {
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<meta name="csrf-token" content={ csrfToken(ctx) }/>
 			<title>{ meta.Title }</title>
-			<link rel="stylesheet" href="/static/css/style.css"/>
+			<link rel="stylesheet" href={ "/static/css/style.css?v=" + web.AssetVersion() }/>
 		</head>
 		<body>
 			<nav class="navbar" aria-label="Primary Navigation">
@@ -137,18 +138,11 @@ templ Layout(meta PageMeta) {
 			</div>
 			<footer>
 				<div class="footer-inner">
-					<p>
-						if meta.OrgName != "" {
-							{ meta.OrgName }
-						} else {
-							Chaguzi
-						}
-						{ " — " }Institutional E-Voting Portal
-					</p>
+					<p>{ footerBrand(meta.OrgName) } — Institutional E-Voting Portal</p>
 					<p class="footer-note">Email OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
 				</div>
 			</footer>
-			<script src="/static/js/app.js" defer></script>
+			<script src={ "/static/js/app.js?v=" + web.AssetVersion() } defer></script>
 		</body>
 	</html>
 }
@@ -158,4 +152,11 @@ func brandHref(orgSlug string) string {
 		return "/"
 	}
 	return "/o/" + orgSlug
+}
+
+func footerBrand(orgName string) string {
+	if orgName != "" {
+		return orgName
+	}
+	return "Chaguzi"
 }
