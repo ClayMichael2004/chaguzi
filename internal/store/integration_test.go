@@ -100,4 +100,34 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected DB trigger to block UPDATE on audit_logs")
 	}
+
+	// Abstain tally (candidate_id IS NULL) upsert deduplication check
+	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
+		upsertSQL := `
+			INSERT INTO tallies (tenant_id, election_id, position_id, candidate_id, vote_count)
+			VALUES ($1, $2, $3, NULL, $4)
+			ON CONFLICT (tenant_id, election_id, position_id, candidate_id)
+			DO UPDATE SET vote_count = EXCLUDED.vote_count
+		`
+		if _, err := tx.Exec(ctx, upsertSQL, t1.ID, e1.ID, pos.ID, 1); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, upsertSQL, t1.ID, e1.ID, pos.ID, 2); err != nil {
+			return err
+		}
+		var count, votes int
+		if err := tx.QueryRow(ctx, `
+			SELECT COUNT(*), COALESCE(MAX(vote_count), 0)
+			FROM tallies
+			WHERE tenant_id = $1 AND election_id = $2 AND position_id = $3 AND candidate_id IS NULL
+		`, t1.ID, e1.ID, pos.ID).Scan(&count, &votes); err != nil {
+			return err
+		}
+		if count != 1 || votes != 2 {
+			t.Fatalf("expected 1 abstain tally row with vote_count=2, got count=%d vote_count=%d", count, votes)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("abstain tally upsert verification failed: %v", err)
+	}
 }

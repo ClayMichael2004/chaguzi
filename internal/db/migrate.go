@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -48,9 +49,27 @@ func LoadMigrations() ([]MigrationFile, error) {
 	return out, nil
 }
 
-// Migrate applies any unapplied SQL migrations inside individual transactions.
+// Migrate applies any unapplied SQL migrations inside individual transactions
+// while holding a PostgreSQL session advisory lock to prevent concurrent startup races.
 func (p *Pool) Migrate(ctx context.Context) error {
-	if _, err := p.Raw.Exec(ctx, `
+	const migrationLockID int64 = 7241982341
+
+	conn, err := p.Raw.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire migration connection: %w", err)
+	}
+	defer conn.Release()
+
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", migrationLockID); err != nil {
+		return fmt.Errorf("acquire migration advisory lock: %w", err)
+	}
+	defer func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = conn.Exec(unlockCtx, "SELECT pg_advisory_unlock($1)", migrationLockID)
+	}()
+
+	if _, err := conn.Exec(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			name TEXT PRIMARY KEY,
 			applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -66,7 +85,7 @@ func (p *Pool) Migrate(ctx context.Context) error {
 
 	for _, m := range migrations {
 		var alreadyApplied bool
-		err := p.Raw.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE name = $1)", m.Name).Scan(&alreadyApplied)
+		err := conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE name = $1)", m.Name).Scan(&alreadyApplied)
 		if err != nil {
 			return fmt.Errorf("check migration %s: %w", m.Name, err)
 		}

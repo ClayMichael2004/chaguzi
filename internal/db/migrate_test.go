@@ -16,6 +16,7 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 		"003_ballots_audit.sql",
 		"004_rls_and_guards.sql",
 		"005_domain_only_voter_insert.sql",
+		"006_tallies_abstain_unique.sql",
 	}
 	if len(migrations) != len(expected) {
 		t.Fatalf("expected %d migrations, got %d", len(expected), len(migrations))
@@ -41,5 +42,9 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 		if !strings.Contains(rlsSQL, mustHave) {
 			t.Fatalf("004_rls_and_guards.sql missing %q", mustHave)
 		}
+	}
+
+	if !strings.Contains(migrations[5].SQL, "UNIQUE NULLS NOT DISTINCT") {
+		t.Fatalf("006_tallies_abstain_unique.sql missing UNIQUE NULLS NOT DISTINCT")
 	}
 }
