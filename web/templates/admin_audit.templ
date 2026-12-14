@@ -30,8 +30,8 @@ templ AdminAuditPage(
 			}
 		</div>
 
-		<div class="stats-row stats-row-2">
-			<div class="stat-card">
+		<div class="grid-12">
+			<div class="stat-card col-span-6">
 				<div class="stat-label">Chain Verification</div>
 				<div class="stat-value stat-value-badge">
 					if chainValid {
@@ -41,7 +41,7 @@ templ AdminAuditPage(
 					}
 				</div>
 			</div>
-			<div class="stat-card">
+			<div class="stat-card col-span-6">
 				<div class="stat-label">Recorded Events</div>
 				<div class="stat-value">{ fmt.Sprintf("%d", totalEntries) }</div>
 			</div>
@@ -50,13 +50,24 @@ templ AdminAuditPage(
 		<div class="card-panel">
 			<div class="panel-header panel-header-tight">
 				<div>
-					<h3 class="panel-title">Audit Chain Ledger</h3>
+					<div class="panel-title-row">
+						<h3 class="panel-title">Audit Chain Ledger</h3>
+						<span class="count-pill">{ fmt.Sprintf("%d shown", len(logs)) }</span>
+					</div>
 					<p class="panel-subtitle">Chronological entries protected against updates or deletions.</p>
 				</div>
-				<span class="count-pill">{ fmt.Sprintf("%d shown", len(logs)) }</span>
+				<div class="search-wrap table-filter-wrap">
+					<span class="search-icon" aria-hidden="true">
+						<svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+							<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
+							<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+						</svg>
+					</span>
+					<input type="text" class="form-control search-input" placeholder="Filter action, role, or details..." aria-label="Filter audit events" data-table-filter="auditTable"/>
+				</div>
 			</div>
 			<div class="table-responsive">
-				<table class="table-custom">
+				<table class="table-custom" id="auditTable">
 					<thead>
 						<tr>
 							<th>#</th>
@@ -69,7 +80,7 @@ templ AdminAuditPage(
 					</thead>
 					<tbody>
 						for _, entry := range logs {
-							<tr>
+							<tr data-filter-row="1" data-filter-text={ entry.Action + " " + entry.ActorRole + " " + entry.Details }>
 								<td class="table-num">{ fmt.Sprintf("%d", entry.ID) }</td>
 								<td><strong>{ entry.Action }</strong></td>
 								<td><span class="badge-status SANDBOX">{ entry.ActorRole }</span></td>
@@ -81,6 +92,10 @@ templ AdminAuditPage(
 						if len(logs) == 0 {
 							<tr>
 								<td colspan="6" class="table-empty">No audit entries recorded yet.</td>
+							</tr>
+						} else {
+							<tr data-filter-empty="1" class="hidden">
+								<td colspan="6" class="table-empty">No audit entries match your filter.</td>
 							</tr>
 						}
 					</tbody>

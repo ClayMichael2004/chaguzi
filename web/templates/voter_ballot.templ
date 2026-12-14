@@ -6,6 +6,7 @@ import (
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/ClayMichael2004/chaguzi/internal/service"
 	"github.com/ClayMichael2004/chaguzi/internal/storage"
+	"github.com/ClayMichael2004/chaguzi/web"
 )
 
 templ VoterBallotPage(
@@ -44,8 +45,24 @@ templ VoterBallotPage(
 				</div>
 			}
 
+			if len(ballot.Positions) > 1 {
+				<nav class="ballot-nav" aria-label="Ballot Positions">
+					<span class="builder-nav-label">Positions:</span>
+					for _, ep := range ballot.Positions {
+						<a
+							href={ templ.SafeURL("#pos-" + ep.Position.ID.String()) }
+							class="ballot-nav-chip"
+							data-nav-pos={ ep.Position.ID.String() }
+						>
+							{ ep.Position.Title }
+						</a>
+					}
+				</nav>
+			}
+
 			for _, ep := range ballot.Positions {
 				<div
+					id={ "pos-" + ep.Position.ID.String() }
 					class="category-section ballot-position-section"
 					data-position-id={ ep.Position.ID.String() }
 					data-position-title={ ep.Position.Title }
@@ -70,6 +87,7 @@ templ VoterBallotPage(
 									} else {
 										<div class="candidate-photo-placeholder">{ initials(cand.FullName) }</div>
 									}
+									<span class="candidate-selected-pill">Selected</span>
 								</div>
 								<div class="candidate-body">
 									<h3 class="candidate-name">{ cand.FullName }</h3>
@@ -109,7 +127,10 @@ templ VoterBallotPage(
 				<div class="ballot-bar">
 					<div class="ballot-bar-inner">
 						<div class="ballot-progress-wrap">
-							<span id="ballotProgressText" class="ballot-progress-text">0 of { fmt.Sprintf("%d", len(ballot.Positions)) } positions selected</span>
+							<div class="ballot-progress-row">
+								<span id="ballotProgressText" class="ballot-progress-text">0 of { fmt.Sprintf("%d", len(ballot.Positions)) } positions selected</span>
+								<span id="ballotHintText" class="ballot-hint-text">Select all positions to review</span>
+							</div>
 							<div class="ballot-mini-track">
 								<div id="ballotMiniFill" class="ballot-mini-fill"></div>
 							</div>
@@ -142,30 +163,37 @@ templ VoterBallotPage(
 				</div>
 			</div>
 		</div>
-		<script src="/static/js/ballot-crypto.js" defer></script>
-		<script src="/static/js/ballot-booth.js" defer></script>
+		<script src={ "/static/js/ballot-crypto.js?v=" + web.AssetVersion() } defer></script>
+		<script src={ "/static/js/ballot-booth.js?v=" + web.AssetVersion() } defer></script>
 	}
 }
 
 templ VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, receiptHash string) {
 	@Layout(meta) {
-		<div class="receipt-wrap">
-			<div class="card-panel receipt-card">
-				<div class="receipt-badge-row">
-					<span class="badge-status COMPLETED">Ballot Recorded</span>
-				</div>
-				<h2 class="auth-title">Your Anonymous Ballot is Sealed</h2>
-				<p class="receipt-desc">
-					Your vote for <strong>{ el.Title }</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.
-				</p>
-				<div class="receipt-hash-box">
-					<span class="field-kicker">Ballot Vault Receipt Hash</span>
-					<div class="copy-box">
-						<div class="mono-hash">{ receiptHash }</div>
-						<button type="button" class="btn-copy" data-copy-text={ receiptHash }>Copy Hash</button>
+		<div class="auth-stage">
+			<div class="receipt-wrap">
+				<div class="card-panel receipt-card">
+					<div class="receipt-icon" aria-hidden="true">
+						<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
+							<path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+						</svg>
 					</div>
+					<div class="receipt-badge-row">
+						<span class="badge-status COMPLETED">Ballot Recorded</span>
+					</div>
+					<h2 class="auth-title">Your Anonymous Ballot is Sealed</h2>
+					<p class="receipt-desc">
+						Your vote for <strong>{ el.Title }</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.
+					</p>
+					<div class="receipt-hash-box">
+						<span class="field-kicker">Ballot Vault Receipt Hash</span>
+						<div class="copy-box">
+							<div class="mono-hash">{ receiptHash }</div>
+							<button type="button" class="btn-copy" data-copy-text={ receiptHash }>Copy Hash</button>
+						</div>
+					</div>
+					<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="btn-primary">Return to Election Portal</a>
 				</div>
-				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="btn-primary">Return to Election Portal</a>
 			</div>
 		</div>
 	}

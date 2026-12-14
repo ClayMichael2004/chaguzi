@@ -40,15 +40,23 @@ templ AdminBuilderPage(
 			</div>
 		</div>
 
+		<nav class="builder-nav" aria-label="Ballot Builder Sections">
+			<span class="builder-nav-label">Jump to:</span>
+			<a href="#sec-categories" class="ballot-nav-chip">1. Categories ({ fmt.Sprintf("%d", len(categories)) })</a>
+			<a href="#sec-positions" class="ballot-nav-chip">2. Positions ({ fmt.Sprintf("%d", len(positions)) })</a>
+			<a href="#sec-candidates" class="ballot-nav-chip">3. Candidates ({ fmt.Sprintf("%d", len(candidates)) })</a>
+			<a href="#sec-voters" class="ballot-nav-chip">4. Voter Roll ({ fmt.Sprintf("%d", eligibleCount) })</a>
+		</nav>
+
 		if el.Status != domain.StatusDraft {
 			<div class="alert-box info">
 				Election is in <strong>{ string(el.Status) }</strong>. Categories, positions, candidates, and voter lists cannot be altered.
 			</div>
 		}
 
-		<!-- Category & Post Builder -->
-		<div class="two-col-grid">
-			<div class="card-panel">
+		<!-- Category & Post Builder (12-Column Grid) -->
+		<div class="grid-12">
+			<div class="card-panel col-span-6 builder-anchor" id="sec-categories">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Categories</h3>
@@ -105,7 +113,7 @@ templ AdminBuilderPage(
 				</div>
 			</div>
 
-			<div class="card-panel">
+			<div class="card-panel col-span-6 builder-anchor" id="sec-positions">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Posts / Positions</h3>
@@ -114,39 +122,45 @@ templ AdminBuilderPage(
 					<span class="count-pill">{ fmt.Sprintf("%d", len(positions)) }</span>
 				</div>
 				if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions") } method="POST" class="inset-form">
-						@CSRFField()
-						<div class="form-row-2">
-							<div class="form-group">
-								<label for="pos_cat">Category</label>
-								<select id="pos_cat" name="category_id" class="form-control" required>
-									for _, c := range categories {
-										<option value={ c.ID.String() }>{ c.Name }</option>
-									}
-								</select>
+					if len(categories) == 0 {
+						<div class="alert-box info alert-box-tight">
+							Add at least one category on the left before creating a position.
+						</div>
+					} else {
+						<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions") } method="POST" class="inset-form">
+							@CSRFField()
+							<div class="form-row-2">
+								<div class="form-group">
+									<label for="pos_cat">Category</label>
+									<select id="pos_cat" name="category_id" class="form-control" required>
+										for _, c := range categories {
+											<option value={ c.ID.String() }>{ c.Name }</option>
+										}
+									</select>
+								</div>
+								<div class="form-group">
+									<label for="pos_title">Post Title</label>
+									<input type="text" id="pos_title" name="title" placeholder="e.g. Guild President" class="form-control" required/>
+								</div>
 							</div>
 							<div class="form-group">
-								<label for="pos_title">Post Title</label>
-								<input type="text" id="pos_title" name="title" placeholder="e.g. Guild President" class="form-control" required/>
+								<label for="pos_tags">Required Eligibility Tags (optional)</label>
+								<input type="text" id="pos_tags" name="required_tags" placeholder="e.g. group:pwd or faculty:computing" class="form-control"/>
+								<p class="form-hint">Comma-separated tags. Leave blank to allow all eligible voters.</p>
 							</div>
-						</div>
-						<div class="form-group">
-							<label for="pos_tags">Required Eligibility Tags (optional)</label>
-							<input type="text" id="pos_tags" name="required_tags" placeholder="e.g. group:pwd or faculty:computing" class="form-control"/>
-							<p class="form-hint">Comma-separated tags. Leave blank to allow all eligible voters.</p>
-						</div>
-						<div class="checkbox-row">
-							<label class="checkbox-field">
-								<input type="checkbox" name="allow_abstain" value="1" checked/>
-								Allow Abstain
-							</label>
-							<label class="checkbox-field">
-								<input type="checkbox" name="randomize_order" value="1" checked/>
-								Randomize Candidate Order
-							</label>
-						</div>
-						<button type="submit" class="btn-primary">Add Position</button>
-					</form>
+							<div class="checkbox-row">
+								<label class="checkbox-field">
+									<input type="checkbox" name="allow_abstain" value="1" checked/>
+									Allow Abstain
+								</label>
+								<label class="checkbox-field">
+									<input type="checkbox" name="randomize_order" value="1" checked/>
+									Randomize Candidate Order
+								</label>
+							</div>
+							<button type="submit" class="btn-primary">Add Position</button>
+						</form>
+					}
 				}
 				<div class="entity-list">
 					for _, p := range positions {
@@ -182,79 +196,100 @@ templ AdminBuilderPage(
 		</div>
 
 		<!-- Add Candidate & Candidate Table (Zero Live Vote Counts) -->
-		if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-			<div class="builder-candidates-grid">
-				<div class="card-panel">
-					<div class="panel-header panel-header-tight">
-						<div>
-							<h3 class="panel-title">Add Candidate</h3>
-							<p class="panel-subtitle">Register a candidate to a contested position.</p>
+		<div class="builder-anchor" id="sec-candidates">
+			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+				<div class="grid-12">
+					<div class="card-panel col-span-5">
+						<div class="panel-header panel-header-tight">
+							<div>
+								<h3 class="panel-title">Add Candidate</h3>
+								<p class="panel-subtitle">Register a candidate to a contested position.</p>
+							</div>
 						</div>
+						if len(positions) == 0 {
+							<div class="alert-box info alert-box-tight">
+								Create a position above before adding candidates.
+							</div>
+						} else {
+							<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates") } method="POST" enctype="multipart/form-data">
+								@CSRFField()
+								<div class="form-group">
+									<label for="cand_name">Full Name</label>
+									<input type="text" id="cand_name" name="full_name" placeholder="e.g. Sarah Wanjiku" class="form-control" required/>
+								</div>
+								<div class="form-group">
+									<label for="cand_pos">Position</label>
+									<select id="cand_pos" name="position_id" class="form-control" required>
+										for _, p := range positions {
+											<option value={ p.ID.String() }>{ p.Title } ({ p.CategoryName })</option>
+										}
+									</select>
+								</div>
+								<div class="form-group">
+									<label for="cand_dept">Department / Cohort</label>
+									<input type="text" id="cand_dept" name="department" placeholder="e.g. School of Computing" class="form-control"/>
+								</div>
+								<div class="form-group">
+									<label for="cand_motto">Manifesto / Motto</label>
+									<input type="text" id="cand_motto" name="motto" placeholder="Short candidate statement" class="form-control"/>
+								</div>
+								<div class="form-group">
+									<label for="cand_photo">Candidate Photo (JPEG/PNG, max 4MB)</label>
+									<input type="file" id="cand_photo" name="photo" accept="image/jpeg,image/png" class="form-control"/>
+								</div>
+								<div class="form-push-bottom">
+									<button type="submit" class="btn-primary btn-accent">Add Candidate</button>
+								</div>
+							</form>
+						}
 					</div>
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates") } method="POST" enctype="multipart/form-data">
-						@CSRFField()
-						<div class="form-group">
-							<label for="cand_name">Full Name</label>
-							<input type="text" id="cand_name" name="full_name" placeholder="e.g. Sarah Wanjiku" class="form-control" required/>
-						</div>
-						<div class="form-group">
-							<label for="cand_pos">Position</label>
-							<select id="cand_pos" name="position_id" class="form-control" required>
-								for _, p := range positions {
-									<option value={ p.ID.String() }>{ p.Title } ({ p.CategoryName })</option>
-								}
-							</select>
-						</div>
-						<div class="form-group">
-							<label for="cand_dept">Department / Cohort</label>
-							<input type="text" id="cand_dept" name="department" placeholder="e.g. School of Computing" class="form-control"/>
-						</div>
-						<div class="form-group">
-							<label for="cand_motto">Manifesto / Motto</label>
-							<input type="text" id="cand_motto" name="motto" placeholder="Short candidate statement" class="form-control"/>
-						</div>
-						<div class="form-group">
-							<label for="cand_photo">Candidate Photo (JPEG/PNG, max 4MB)</label>
-							<input type="file" id="cand_photo" name="photo" accept="image/jpeg,image/png" class="form-control"/>
-						</div>
-						<button type="submit" class="btn-primary btn-accent btn-mt">Add Candidate</button>
-					</form>
-				</div>
 
-				@candidateTableCard(org, adminUser, el, candidates, objStore)
-			</div>
-		} else {
-			@candidateTableCard(org, adminUser, el, candidates, objStore)
-		}
+					@candidateTableCard(org, adminUser, el, candidates, objStore, "col-span-7")
+				</div>
+			} else {
+				@candidateTableCard(org, adminUser, el, candidates, objStore, "")
+			}
+		</div>
 
 		<!-- Voter Roll Panel -->
-		<div class="card-panel">
+		<div class="card-panel builder-anchor" id="sec-voters">
 			<div class="panel-header">
 				<div>
 					<div class="panel-title-row">
 						<h3 class="panel-title">Eligible Voter Roll</h3>
 						<span class="count-pill">{ fmt.Sprintf("%d registered", eligibleCount) }</span>
+						if el.VoterRollHash != "" {
+							<span class="badge-status LOCKED">Roll Frozen</span>
+						}
 					</div>
 					<p class="panel-subtitle">Upload a CSV with columns: email, full_name, tags (for restricted posts).</p>
 				</div>
-				if el.VoterRollHash != "" {
-					<span class="badge-status LOCKED">Roll Frozen</span>
-				}
+				<div class="search-wrap table-filter-wrap">
+					<span class="search-icon" aria-hidden="true">
+						<svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+							<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
+							<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+						</svg>
+					</span>
+					<input type="text" class="form-control search-input" placeholder="Search voter email, name, or tag..." aria-label="Filter voter roll" data-table-filter="votersTable"/>
+				</div>
 			</div>
 
 			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-				<div class="two-col-grid">
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters/csv") } method="POST" enctype="multipart/form-data" class="inset-form inset-form-bare">
+				<div class="grid-12">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters/csv") } method="POST" enctype="multipart/form-data" class="inset-form inset-form-bare col-span-6">
 						@CSRFField()
 						<div class="form-group">
 							<label for="voter_csv">Import Voter Roll CSV</label>
 							<input type="file" id="voter_csv" name="csv_file" accept=".csv,text/csv" class="form-control" required/>
 							<p class="form-hint">Example row: student@school.ac.ke, Jane Doe, "faculty:computing; group:pwd"</p>
 						</div>
-						<button type="submit" class="btn-primary">Upload CSV</button>
+						<div class="form-push-bottom">
+							<button type="submit" class="btn-primary">Upload CSV</button>
+						</div>
 					</form>
 
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters") } method="POST" class="inset-form inset-form-bare">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters") } method="POST" class="inset-form inset-form-bare col-span-6">
 						@CSRFField()
 						<div class="form-group">
 							<label for="voter_email">Add Single Voter</label>
@@ -270,13 +305,15 @@ templ AdminBuilderPage(
 								<input type="text" id="voter_tags" name="tags" placeholder="e.g. group:pwd" class="form-control"/>
 							</div>
 						</div>
-						<button type="submit" class="btn-primary btn-secondary">Add Voter</button>
+						<div class="form-push-bottom">
+							<button type="submit" class="btn-primary btn-secondary">Add Voter</button>
+						</div>
 					</form>
 				</div>
 			}
 
 			<div class="table-responsive">
-				<table class="table-custom">
+				<table class="table-custom" id="votersTable">
 					<thead>
 						<tr>
 							<th>Voter Email</th>
@@ -290,7 +327,7 @@ templ AdminBuilderPage(
 					</thead>
 					<tbody>
 						for _, v := range voters {
-							<tr>
+							<tr data-filter-row="1" data-filter-text={ v.EmailPlain + " " + v.FullName + " " + strings.Join(v.Tags, " ") }>
 								<td>
 									if v.EmailPlain != "" {
 										{ v.EmailPlain }
@@ -320,6 +357,10 @@ templ AdminBuilderPage(
 						if len(voters) == 0 {
 							<tr>
 								<td colspan="5" class="table-empty">No voters imported yet.</td>
+							</tr>
+						} else {
+							<tr data-filter-empty="1" class="hidden">
+								<td colspan="5" class="table-empty">No voters match your search.</td>
 							</tr>
 						}
 					</tbody>
@@ -361,17 +402,28 @@ templ AdminBuilderPage(
 	}
 }
 
-templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.Election, candidates []domain.Candidate, objStore storage.ObjectStore) {
-	<div class="card-panel">
+templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.Election, candidates []domain.Candidate, objStore storage.ObjectStore, colClass string) {
+	<div class={ candidateCardClass(colClass) }>
 		<div class="panel-header panel-header-tight">
 			<div>
-				<h3 class="panel-title">Registered Candidates</h3>
+				<div class="panel-title-row">
+					<h3 class="panel-title">Registered Candidates</h3>
+					<span class="count-pill">{ fmt.Sprintf("%d", len(candidates)) }</span>
+				</div>
 				<p class="panel-subtitle">Approved candidates listed by position.</p>
 			</div>
-			<span class="count-pill">{ fmt.Sprintf("%d", len(candidates)) }</span>
+			<div class="search-wrap table-filter-wrap">
+				<span class="search-icon" aria-hidden="true">
+					<svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+						<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
+						<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+					</svg>
+				</span>
+				<input type="text" class="form-control search-input" placeholder="Filter candidate or position..." aria-label="Filter candidates" data-table-filter="candidatesTable"/>
+			</div>
 		</div>
 		<div class="table-responsive">
-			<table class="table-custom">
+			<table class="table-custom" id="candidatesTable">
 				<thead>
 					<tr>
 						<th>Photo</th>
@@ -385,7 +437,7 @@ templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.
 				</thead>
 				<tbody>
 					for _, cand := range candidates {
-						<tr>
+						<tr data-filter-row="1" data-filter-text={ cand.FullName + " " + cand.PositionName + " " + cand.Department }>
 							<td>
 								if cand.PhotoKey != "" && objStore != nil {
 									<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="avatar-sm"/>
@@ -410,9 +462,20 @@ templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.
 						<tr>
 							<td colspan="5" class="table-empty">No candidates added yet.</td>
 						</tr>
+					} else {
+						<tr data-filter-empty="1" class="hidden">
+							<td colspan="5" class="table-empty">No candidates match your filter.</td>
+						</tr>
 					}
 				</tbody>
 			</table>
 		</div>
 	</div>
+}
+
+func candidateCardClass(colClass string) string {
+	if colClass != "" {
+		return "card-panel " + colClass
+	}
+	return "card-panel"
 }

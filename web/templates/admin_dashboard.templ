@@ -19,6 +19,13 @@ func (s ElectionSummary) TurnoutPct() string {
 	return fmt.Sprintf("%.1f%%", float64(s.TurnoutCount)*100.0/float64(s.EligibleCount))
 }
 
+func (s ElectionSummary) TurnoutFloat() string {
+	if s.EligibleCount <= 0 {
+		return "0.0"
+	}
+	return fmt.Sprintf("%.1f", float64(s.TurnoutCount)*100.0/float64(s.EligibleCount))
+}
+
 templ AdminDashboardPage(
 	meta PageMeta,
 	org domain.Tenant,
@@ -43,58 +50,61 @@ templ AdminDashboardPage(
 			}
 		</div>
 
-		<!-- Admin Profile Strip -->
-		<div class="card-panel profile-strip">
-			<div class="profile-identity">
-				if avatarURL != "" {
-					<img src={ avatarURL } alt={ adminUser.FullName } class="avatar-md"/>
-				} else {
-					<div class="avatar-md avatar-fallback">{ initials(adminUser.FullName) }</div>
-				}
-				<div>
-					<div class="profile-name-row">
-						<h3 class="profile-name">{ adminUser.FullName }</h3>
-						<span class="badge-status COMPLETED">{ string(adminUser.Role) }</span>
+		<!-- Profile & Election Switcher (12-Column Row) -->
+		<div class="grid-12">
+			<div class={ profileColClass(len(elections) > 0) }>
+				<div class="profile-strip">
+					<div class="profile-identity">
+						if avatarURL != "" {
+							<img src={ avatarURL } alt={ adminUser.FullName } class="avatar-md"/>
+						} else {
+							<div class="avatar-md avatar-fallback">{ initials(adminUser.FullName) }</div>
+						}
+						<div>
+							<div class="profile-name-row">
+								<h3 class="profile-name">{ adminUser.FullName }</h3>
+								<span class="badge-status COMPLETED">{ string(adminUser.Role) }</span>
+							</div>
+							<p class="profile-meta">
+								{ adminUser.Email } · Domain: <strong>
+									if org.AllowedEmailDomain != "" {
+										{ org.AllowedEmailDomain }
+									} else {
+										Any (Roll Verified)
+									}
+								</strong>
+							</p>
+						</div>
 					</div>
-					<p class="profile-meta">
-						Email: <strong>{ adminUser.Email }</strong> · Domain: <strong>
-							if org.AllowedEmailDomain != "" {
-								{ org.AllowedEmailDomain }
-							} else {
-								Any (Roll Verified)
-							}
-						</strong>
-					</p>
+					<button type="button" class="cat-pill" data-modal-open="editProfileModal">Edit Profile</button>
 				</div>
 			</div>
-			<button type="button" class="cat-pill" data-modal-open="editProfileModal">Edit Profile</button>
+
+			if len(elections) > 0 {
+				<div class="card-panel card-panel-compact col-span-7">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Organization Elections</h3>
+							<p class="panel-subtitle">Select an election to configure or oversee.</p>
+						</div>
+						<span class="count-pill">{ fmt.Sprintf("%d", len(elections)) }</span>
+					</div>
+					<div class="category-pills">
+						for _, item := range elections {
+							<a
+								href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + item.Election.ID.String()) }
+								class={ electionPillClass(active != nil && active.Election.ID == item.Election.ID) }
+							>
+								{ item.Election.Title } ({ string(item.Election.Status) })
+							</a>
+						}
+					</div>
+				</div>
+			}
 		</div>
 
-		<!-- Election Switcher -->
-		if len(elections) > 0 {
-			<div class="card-panel card-panel-compact">
-				<div class="panel-header panel-header-tight">
-					<div>
-						<h3 class="panel-title">Organization Elections</h3>
-						<p class="panel-subtitle">Select an election to configure or oversee.</p>
-					</div>
-					<span class="count-pill">{ fmt.Sprintf("%d", len(elections)) }</span>
-				</div>
-				<div class="category-pills">
-					for _, item := range elections {
-						<a
-							href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + item.Election.ID.String()) }
-							class={ electionPillClass(active != nil && active.Election.ID == item.Election.ID) }
-						>
-							{ item.Election.Title } ({ string(item.Election.Status) })
-						</a>
-					}
-				</div>
-			</div>
-		}
-
 		if active != nil {
-			<!-- 4-Card Stats Overview (Zero Live Vote Counts) -->
+			<!-- 4-Card KPI Row (Zero Live Vote Counts) -->
 			<div class="stats-row">
 				<div class="stat-card">
 					<div class="stat-label">Eligible Voters</div>
@@ -107,6 +117,9 @@ templ AdminDashboardPage(
 				<div class="stat-card">
 					<div class="stat-label">Voter Turnout</div>
 					<div class="stat-value stat-value-accent">{ active.TurnoutPct() }</div>
+					<div class="stat-mini-track">
+						<div class="progress-fill stat-mini-fill" data-width={ active.TurnoutFloat() }></div>
+					</div>
 				</div>
 				<div class="stat-card">
 					<div class="stat-label">Election State</div>
@@ -119,15 +132,17 @@ templ AdminDashboardPage(
 				</div>
 			</div>
 
-			<!-- Lifecycle & Settings Side-by-Side -->
-			<div class="dashboard-main-grid">
-				<div class="card-panel">
+			<!-- Lifecycle Command Center & Settings (7/5 Split) -->
+			<div class="grid-12">
+				<div class="card-panel col-span-7">
 					<div class="panel-header">
 						<div>
 							<h3 class="panel-title">{ active.Election.Title }</h3>
 							<div class="portal-link-row">
 								<span class="muted-text">Voter Portal:</span>
-								<code class="mono-inline">/o/{ org.Slug }/e/{ active.Election.Slug }</code>
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug) } class="text-link">
+									<code class="mono-inline">/o/{ org.Slug }/e/{ active.Election.Slug }</code>
+								</a>
 								<button
 									type="button"
 									class="btn-copy"
@@ -139,6 +154,15 @@ templ AdminDashboardPage(
 							</div>
 						</div>
 					</div>
+
+					<div class="lifecycle-rail" aria-label="Election Lifecycle">
+						<span class={ lifecycleStepClass(active.Election.Status, domain.StatusDraft) }>1. Draft</span>
+						<span class={ lifecycleStepClass(active.Election.Status, domain.StatusLocked) }>2. Locked</span>
+						<span class={ lifecycleStepClass(active.Election.Status, domain.StatusOpen) }>3. Open</span>
+						<span class={ lifecycleStepClass(active.Election.Status, domain.StatusClosed) }>4. Closed</span>
+						<span class={ lifecycleStepClass(active.Election.Status, domain.StatusCertified) }>5. Certified</span>
+					</div>
+
 					<div class="page-actions">
 						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/builder") } class="cat-pill active">
 							if active.Election.Status == domain.StatusDraft {
@@ -184,7 +208,7 @@ templ AdminDashboardPage(
 					}
 				</div>
 
-				<div class="card-panel">
+				<div class="card-panel col-span-5">
 					<div class="panel-header">
 						<div>
 							<h3 class="panel-title">Election & Privacy Settings</h3>
@@ -221,7 +245,15 @@ templ AdminDashboardPage(
 				</div>
 			</div>
 		} else {
-			@EmptyState("No Elections Yet", "Create your first institutional election or a sandbox test election to configure positions and import voters.")
+			<div class="card-panel empty-state">
+				<h3 class="empty-state-title">No Elections Yet</h3>
+				<p class="empty-state-desc">Create your first institutional election or a sandbox test election to configure positions and import voters.</p>
+				if adminUser.Role.CanManageElections() {
+					<div class="empty-state-actions">
+						<button type="button" class="btn-primary btn-accent btn-inline" data-modal-open="createElectionModal">Create First Election</button>
+					</div>
+				}
+			</div>
 		}
 
 		<!-- Edit Profile Modal -->
@@ -283,7 +315,7 @@ templ AdminDashboardPage(
 							<div class="form-row-2">
 								<div class="form-group">
 									<label for="el_title">Election Title</label>
-									<input type="text" id="el_title" name="title" placeholder="e.g. 2026 Student Council Elections" class="form-control" required/>
+									<input type="text" id="el_title" name="title" placeholder="e.g. 2026 Student Council Elections" class="form-control" data-slug-source="el_slug" required/>
 								</div>
 								<div class="form-group">
 									<label for="el_slug">Election URL Slug</label>
@@ -376,8 +408,8 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 				<p class="page-subtitle">Separate duties between organization owners, returning officers, and read-only observers.</p>
 			</div>
 		</div>
-		<div class="team-grid">
-			<div class="card-panel">
+		<div class="grid-12">
+			<div class="card-panel col-span-4">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Invite Team Member</h3>
@@ -398,10 +430,26 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 							<option value="owner">Organization Owner (Full Org + Team Control)</option>
 						</select>
 					</div>
-					<button type="submit" class="btn-primary btn-accent btn-mt">Generate Invitation Link</button>
+					<div class="role-guide">
+						<div class="role-guide-item">
+							<strong>Owner</strong>
+							<span>Full workspace, team permissions, and election lifecycle control.</span>
+						</div>
+						<div class="role-guide-item">
+							<strong>Returning Officer</strong>
+							<span>Configures ballots, locks rolls, opens/closes polls, and certifies results.</span>
+						</div>
+						<div class="role-guide-item">
+							<strong>Observer</strong>
+							<span>Read-only access to voter-roll commitments, turnout, and audit chain.</span>
+						</div>
+					</div>
+					<div class="form-push-bottom">
+						<button type="submit" class="btn-primary btn-accent">Generate Invitation Link</button>
+					</div>
 				</form>
 			</div>
-			<div class="card-panel">
+			<div class="card-panel col-span-8">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Current Members</h3>
@@ -449,6 +497,33 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 			</div>
 		</div>
 	}
+}
+
+func profileColClass(hasElections bool) string {
+	if hasElections {
+		return "card-panel card-panel-compact col-span-5"
+	}
+	return "card-panel card-panel-compact col-span-12"
+}
+
+func lifecycleStepClass(current, step domain.ElectionStatus) string {
+	order := map[domain.ElectionStatus]int{
+		domain.StatusDraft:     1,
+		domain.StatusLocked:    2,
+		domain.StatusOpen:      3,
+		domain.StatusClosed:    4,
+		domain.StatusCertified: 5,
+		domain.StatusArchived:  6,
+	}
+	curOrd := order[current]
+	stepOrd := order[step]
+	if curOrd == stepOrd {
+		return "lifecycle-step is-current"
+	}
+	if curOrd > stepOrd {
+		return "lifecycle-step is-done"
+	}
+	return "lifecycle-step"
 }
 
 func electionPillClass(active bool) string {

@@ -170,7 +170,7 @@ func CertifiedResultsPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div></div></div><div class=\"card-panel card-panel-compact\"><div class=\"hash-grid\"><div><span class=\"field-kicker\">Voter Roll SHA-256 Commitment</span><div class=\"copy-box\"><div class=\"mono-hash\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div></div></div><div class=\"card-panel card-panel-compact\"><div class=\"grid-12\"><div class=\"col-span-6\"><span class=\"field-kicker\">Voter Roll SHA-256 Commitment</span><div class=\"copy-box\"><div class=\"mono-hash\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -196,7 +196,7 @@ func CertifiedResultsPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\">Copy</button></div></div><div><span class=\"field-kicker\">Certified Manifest SHA-256</span><div class=\"copy-box\"><div class=\"mono-hash\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\">Copy</button></div></div><div class=\"col-span-6\"><span class=\"field-kicker\">Certified Manifest SHA-256</span><div class=\"copy-box\"><div class=\"mono-hash\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
