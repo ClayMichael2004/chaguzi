@@ -530,16 +530,17 @@
 
   function detectSkeletonVariant(href) {
     var path = (href || "").split("?")[0].split("#")[0].toLowerCase();
-    if (/\/builder$/.test(path)) return "builder";
-    if (/\/candidates$/.test(path)) return "candidates";
-    if (/\/voters$/.test(path)) return "voters";
+    if (/\/builder\/?$/.test(path)) return "builder";
+    if (/\/candidates\/?$/.test(path)) return "candidates";
+    if (/\/voters\/?$/.test(path)) return "voters";
     if (/\/admin\/reports(\/|$)/.test(path)) return "reports";
-    if (/\/admin\/audit$/.test(path)) return "audit";
-    if (/\/admin\/team$/.test(path)) return "team";
-    if (/\/ballot$/.test(path)) return "ballot";
-    if (/\/results$/.test(path)) return "results";
+    if (/\/admin\/audit\/?$/.test(path)) return "audit";
+    if (/\/admin\/team\/?$/.test(path)) return "team";
+    if (/\/ballot\/?$/.test(path)) return "ballot";
+    if (/\/results\/?$/.test(path)) return "results";
     if (/\/admin(\/|$)/.test(path)) return "dashboard";
-    if (/^\/o\/[^/]+(\/e\/[^/]+)?$/.test(path)) return "portal";
+    if (/^\/o\/[^/]+\/?$/.test(path)) return "hub";
+    if (/^\/$|^\/o\/[^/]+\/e\/[^/]+\/?$/.test(path)) return "portal";
     return "dashboard";
   }
 
@@ -551,7 +552,10 @@
     var bar = document.getElementById("pageProgressBar");
     var skel = document.getElementById("navSkeletonOverlay");
     if (bar) bar.classList.remove("is-active");
-    if (skel) skel.classList.remove("is-active");
+    if (skel) {
+      skel.classList.remove("is-active");
+      if (skel.parentElement) skel.parentElement.classList.remove("is-skeleton-loading");
+    }
   }
 
   function startNavFeedback(href) {
@@ -561,7 +565,10 @@
     if (bar) bar.classList.add("is-active");
     if (skel) skel.setAttribute("data-skeleton-active", detectSkeletonVariant(href));
     navSkeletonTimer = setTimeout(function () {
-      if (skel) skel.classList.add("is-active");
+      if (skel) {
+        skel.classList.add("is-active");
+        if (skel.parentElement) skel.parentElement.classList.add("is-skeleton-loading");
+      }
     }, 320);
   }
 
