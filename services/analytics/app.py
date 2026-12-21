@@ -8,11 +8,12 @@ Processes strictly ZERO-PII aggregated election counts and returns:
 from __future__ import annotations
 
 import base64
+from decimal import Decimal, ROUND_HALF_UP
 import hmac
 import io
 import os
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import matplotlib
 
@@ -97,6 +98,7 @@ class ElectionAnalyticsInput(BaseModel):
     id: str
     title: str
     status: str
+    is_sandbox: bool = False
     created_at: str = ""
     eligible: int = 0
     voted: int = 0
@@ -115,10 +117,33 @@ class AnalyzeRequest(BaseModel):
 app = FastAPI(title="Chaguzi Analytics API", version="1.0.0")
 
 
-def _safe_pct(part: int, total: int) -> float:
+_Q2 = Decimal("0.01")
+
+
+def _round_half_up_2(val: Decimal) -> Decimal:
+    return val.quantize(_Q2, rounding=ROUND_HALF_UP)
+
+
+def _exact_pct(part: int, total: int) -> float:
     if total <= 0:
         return 0.0
-    return round(float(part) * 100.0 / float(total), 1)
+    d = (Decimal(part) * Decimal(100)) / Decimal(total)
+    return float(_round_half_up_2(d))
+
+
+def _complementary_pct(part: int, total: int) -> Tuple[float, float]:
+    """Return (part_pct, rest_pct) rounded ROUND_HALF_UP to 2 decimals summing strictly to 100.00."""
+    if total <= 0:
+        return 0.0, 0.0
+    p = _round_half_up_2((Decimal(part) * Decimal(100)) / Decimal(total))
+    r = Decimal("100.00") - p
+    if r < Decimal("0"):
+        r = Decimal("0.00")
+    return float(p), float(r)
+
+
+def _sub_dec(a: float, b: float) -> float:
+    return float(_round_half_up_2(Decimal(str(a)) - Decimal(str(b))))
 
 
 def _fig_to_b64(fig: plt.Figure) -> str:
@@ -130,30 +155,36 @@ def _fig_to_b64(fig: plt.Figure) -> str:
 
 def _classify_race(pos: PositionInput) -> Dict[str, Any]:
     sorted_cands = sorted(pos.candidates, key=lambda c: (-c.votes, c.name))
-    total_valid = int(np.sum([c.votes for c in sorted_cands])) if sorted_cands else 0
-    total_participated = total_valid + max(0, pos.abstentions)
-    eligible = max(pos.eligible, total_participated + max(0, pos.absent))
-    absent = max(0, pos.absent if pos.eligible >= total_participated else eligible - total_participated)
+    total_valid = sum(max(0, c.votes) for c in sorted_cands)
+    abst = max(0, pos.abstentions)
+    total_participated = total_valid + abst
+    discrepancy = max(0, total_participated - pos.eligible)
+    absent = max(0, pos.eligible - total_participated)
+    reconciled = discrepancy == 0 and (total_valid + abst + absent == pos.eligible)
 
     winner = ""
     margin_votes = 0
     margin_pct = 0.0
     competitiveness = "No Votes"
 
-    if not sorted_cands or total_valid == 0:
+    if not sorted_cands:
         winner = "—"
-        competitiveness = "No Votes" if len(sorted_cands) > 1 else ("Uncontested" if len(sorted_cands) == 1 else "No Candidates")
+        competitiveness = "No Candidates"
+    elif total_valid == 0:
+        winner = "—"
+        competitiveness = "Uncontested" if len(sorted_cands) == 1 else "No Votes"
     elif len(sorted_cands) == 1:
         winner = sorted_cands[0].name
         margin_votes = sorted_cands[0].votes
-        margin_pct = 100.0
+        margin_pct = 100.00
         competitiveness = "Uncontested"
     else:
         first, second = sorted_cands[0], sorted_cands[1]
         margin_votes = first.votes - second.votes
-        margin_pct = _safe_pct(margin_votes, total_valid)
+        margin_pct = _exact_pct(margin_votes, total_valid)
         if margin_votes == 0:
-            winner = f"Tie ({first.name} / {second.name})"
+            tied_names = [c.name for c in sorted_cands if c.votes == first.votes]
+            winner = f"Tie ({' / '.join(tied_names)})"
             competitiveness = "Tie"
         else:
             winner = first.name
@@ -168,24 +199,26 @@ def _classify_race(pos: PositionInput) -> Dict[str, Any]:
         "title": pos.title,
         "category": pos.category,
         "required_labels": pos.required_labels,
-        "eligible": eligible,
+        "eligible": pos.eligible,
         "votes_cast": total_valid,
-        "abstentions": pos.abstentions,
+        "abstentions": abst,
         "absent": absent,
-        "turnout_pct": _safe_pct(total_participated, eligible),
-        "abstention_pct": _safe_pct(pos.abstentions, total_participated),
+        "turnout_pct": _exact_pct(total_participated, pos.eligible),
+        "abstention_pct": _exact_pct(abst, total_participated),
         "winner": winner,
         "margin_votes": margin_votes,
         "margin_pct": margin_pct,
         "competitiveness": competitiveness,
+        "discrepancy": discrepancy,
+        "reconciled": reconciled,
     }
 
 
 def _render_participation_pie(el: ElectionAnalyticsInput) -> str:
     voted = max(0, el.voted)
-    absent = max(0, el.absent if el.absent > 0 or el.eligible <= voted else el.eligible - voted)
-    eligible = max(el.eligible, voted + absent)
-    turnout_pct = _safe_pct(voted, eligible)
+    absent = max(0, el.eligible - voted)
+    eligible = max(el.eligible, voted)
+    turnout_pct, absent_pct = _complementary_pct(voted, eligible)
 
     fig, ax = plt.subplots(figsize=(5.6, 3.8))
     if eligible <= 0:
@@ -203,11 +236,11 @@ def _render_participation_pie(el: ElectionAnalyticsInput) -> str:
         counterclock=False,
         wedgeprops={"width": 0.42, "edgecolor": BG_WHITE, "linewidth": 2.5},
     )
-    ax.text(0, 0.08, f"{turnout_pct:.1f}%", ha="center", va="center", fontsize=22, fontweight="bold", color=TEXT_DARK)
+    ax.text(0, 0.08, f"{turnout_pct:.2f}%", ha="center", va="center", fontsize=21, fontweight="bold", color=TEXT_DARK)
     ax.text(0, -0.16, "Turnout", ha="center", va="center", fontsize=10, color=TEXT_MUTED)
     legend_labels = [
-        f"Voted: {voted:,} ({_safe_pct(voted, eligible):.1f}%)",
-        f"Absent (Did Not Vote): {absent:,} ({_safe_pct(absent, eligible):.1f}%)",
+        f"Voted: {voted:,} ({turnout_pct:.2f}%)",
+        f"Absent (Did Not Vote): {absent:,} ({absent_pct:.2f}%)",
     ]
     ax.legend(
         wedges,
@@ -280,10 +313,10 @@ def _render_demographic_turnout(el: ElectionAnalyticsInput) -> str:
         ax.set_title("Demographic & Inclusion Turnout", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=10)
         return _fig_to_b64(fig)
 
-    demos_sorted = sorted(demos, key=lambda d: (_safe_pct(d.voted, d.eligible), d.eligible))
+    demos_sorted = sorted(demos, key=lambda d: (_exact_pct(d.voted, d.eligible), d.eligible))
     labels = [f"{d.label} ({d.dimension})" if d.dimension in ("Gender", "Inclusion & Accessibility") else d.label for d in demos_sorted]
     labels = [lbl[:34] for lbl in labels]
-    pcts = np.array([_safe_pct(d.voted, d.eligible) for d in demos_sorted], dtype=float)
+    pcts = np.array([_exact_pct(d.voted, d.eligible) for d in demos_sorted], dtype=float)
     bar_colors = [_cohort_color(d.tag, d.dimension, idx) for idx, d in enumerate(demos_sorted)]
 
     fig_h = max(3.2, 0.56 * len(labels) + 1.4)
@@ -291,7 +324,7 @@ def _render_demographic_turnout(el: ElectionAnalyticsInput) -> str:
     y = np.arange(len(labels))
     ax.barh(y, pcts, height=0.58, color=bar_colors)
     for i, d in enumerate(demos_sorted):
-        ax.text(min(100.0, pcts[i]) + 1.8, y[i], f"{pcts[i]:.1f}% ({d.voted}/{d.eligible})", va="center", fontsize=8.4, fontweight="bold", color=TEXT_DARK)
+        ax.text(min(100.0, pcts[i]) + 1.8, y[i], f"{pcts[i]:.2f}% ({d.voted}/{d.eligible})", va="center", fontsize=8.4, fontweight="bold", color=TEXT_DARK)
 
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=9)
@@ -315,14 +348,15 @@ def _render_inter_election_trend(elections: List[ElectionAnalyticsInput]) -> str
 
     labels = [e.title[:18] for e in elections]
     voted = np.array([max(0, e.voted) for e in elections], dtype=float)
-    absent = np.array([max(0, e.absent) for e in elections], dtype=float)
-    turnout_pcts = np.array([_safe_pct(e.voted, e.eligible) for e in elections], dtype=float)
+    absent = np.array([max(0, e.eligible - e.voted) for e in elections], dtype=float)
+    turnout_pcts = np.array([_exact_pct(e.voted, e.eligible) for e in elections], dtype=float)
 
     x = np.arange(len(labels))
     width = 0.36
     fig, ax1 = plt.subplots(figsize=(8.0, 4.0))
     ax1.bar(x - width / 2, voted, width, label="Voted", color=BLUE)
     ax1.bar(x + width / 2, absent, width, label="Absent (Did Not Vote)", color=RED)
+    ax1.set_ylim(bottom=0)
     ax1.set_ylabel("Number of Voters", fontsize=9.2, color=TEXT_MUTED)
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=9, rotation=12 if len(labels) > 4 else 0, ha="right" if len(labels) > 4 else "center")
@@ -336,7 +370,7 @@ def _render_inter_election_trend(elections: List[ElectionAnalyticsInput]) -> str
     ax2.set_ylabel("Turnout Rate (%)", fontsize=9.2, color=ORANGE)
     ax2.spines["top"].set_visible(False)
     for i, pct in enumerate(turnout_pcts):
-        ax2.text(x[i], pct + 3.8, f"{pct:.1f}%", ha="center", fontsize=8.5, fontweight="bold", color=ORANGE)
+        ax2.text(x[i], pct + 3.8, f"{pct:.2f}%", ha="center", fontsize=8.4, fontweight="bold", color=ORANGE)
 
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
@@ -367,12 +401,12 @@ def _render_inter_election_cohort(elections: List[ElectionAnalyticsInput]) -> Op
         vals = []
         for el in elections:
             match = next((d for d in el.demographics if d.tag == tag), None)
-            vals.append(_safe_pct(match.voted, match.eligible) if match else 0.0)
+            vals.append(_exact_pct(match.voted, match.eligible) if match else 0.0)
         offset = (idx - (len(top_tags) - 1) / 2.0) * width
         bars = ax.bar(x + offset, vals, width * 0.92, label=tag_labels[tag], color=_cohort_color(tag, "", idx))
         for bar, val in zip(bars, vals):
             if val > 0:
-                ax.text(bar.get_x() + bar.get_width() / 2.0, val + 2.0, f"{val:.0f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=TEXT_DARK)
+                ax.text(bar.get_x() + bar.get_width() / 2.0, val + 2.0, f"{val:.2f}%", ha="center", va="bottom", fontsize=7.2, fontweight="bold", color=TEXT_DARK)
 
     ax.set_xticks(x)
     ax.set_xticklabels([e.title[:18] for e in elections], fontsize=9)
@@ -406,14 +440,18 @@ def analyze(req: AnalyzeRequest, x_analytics_key: Optional[str] = Header(default
     charts: Dict[str, str] = {}
 
     if sel is not None:
-        turnout_pct = _safe_pct(sel.voted, sel.eligible)
-        absent = max(0, sel.absent if sel.absent > 0 or sel.eligible <= sel.voted else sel.eligible - sel.voted)
-        absent_pct = _safe_pct(absent, sel.eligible)
+        voted = max(0, sel.voted)
+        absent = max(0, sel.eligible - voted)
+        turnout_pct, absent_pct = _complementary_pct(voted, sel.eligible)
         insights.append(
-            f"Overall participation in {sel.title} reached {turnout_pct:.1f}% ({sel.voted:,} voted, {absent:,} absent — {absent_pct:.1f}%)."
+            f"Overall participation in {sel.title} reached {turnout_pct:.2f}% ({voted:,} voted, {absent:,} absent — {absent_pct:.2f}%)."
         )
 
         pos_analytics = [_classify_race(p) for p in sel.positions]
+        discrepancies = [f"{p['title']} ({p['discrepancy']:+d})" for p in pos_analytics if not p["reconciled"]]
+        if discrepancies:
+            insights.append(f"AUDIT DISCREPANCY detected in position count(s): {', '.join(discrepancies)}.")
+
         close_races = [p["title"] for p in pos_analytics if p["competitiveness"] in ("Close Race", "Tie")]
         if close_races:
             insights.append(f"Close or tied race(s) detected: {', '.join(close_races)}.")
@@ -421,11 +459,11 @@ def analyze(req: AnalyzeRequest, x_analytics_key: Optional[str] = Header(default
         total_votes_all = sum(p["votes_cast"] for p in pos_analytics)
         total_abst_all = sum(p["abstentions"] for p in pos_analytics)
         if total_votes_all + total_abst_all > 0:
-            overall_abst_rate = _safe_pct(total_abst_all, total_votes_all + total_abst_all)
-            insights.append(f"Explicit abstention rate across all ballot positions was {overall_abst_rate:.1f}%.")
+            overall_abst_rate = _exact_pct(total_abst_all, total_votes_all + total_abst_all)
+            insights.append(f"Explicit abstention rate across all ballot positions was {overall_abst_rate:.2f}%.")
 
         for d in sel.demographics:
-            pct = _safe_pct(d.voted, d.eligible)
+            pct = _exact_pct(d.voted, d.eligible)
             demo_summary.append(
                 {
                     "dimension": d.dimension,
@@ -443,9 +481,9 @@ def analyze(req: AnalyzeRequest, x_analytics_key: Optional[str] = Header(default
         if len(valid_demos) >= 2:
             highest = max(valid_demos, key=lambda d: d["turnout_pct"])
             lowest = min(valid_demos, key=lambda d: d["turnout_pct"])
-            gap = round(highest["turnout_pct"] - lowest["turnout_pct"], 1)
+            gap = _sub_dec(highest["turnout_pct"], lowest["turnout_pct"])
             insights.append(
-                f"Highest demographic turnout: {highest['label']} ({highest['turnout_pct']:.1f}%); lowest: {lowest['label']} ({lowest['turnout_pct']:.1f}%) — a {gap:.1f} pp gap."
+                f"Highest demographic turnout: {highest['label']} ({highest['turnout_pct']:.2f}%); lowest: {lowest['label']} ({lowest['turnout_pct']:.2f}%) — a {gap:.2f} pp gap."
             )
 
         with _PLOT_LOCK:
@@ -453,30 +491,69 @@ def analyze(req: AnalyzeRequest, x_analytics_key: Optional[str] = Header(default
             charts["position_distribution"] = _render_position_distribution(sel)
             charts["demographic_turnout"] = _render_demographic_turnout(sel)
 
+    # Exclude sandbox/practice elections from official historical aggregates whenever real elections exist
+    official = [e for e in req.elections if not e.is_sandbox]
+    if not official:
+        official = list(req.elections)
+
     inter_summary: Dict[str, Any] = {
-        "election_count": len(req.elections),
+        "election_count": len(official),
+        "total_eligible": 0,
+        "total_voted": 0,
+        "total_absent": 0,
+        "weighted_turnout_pct": 0.0,
         "avg_turnout_pct": 0.0,
         "best_election": "",
         "best_turnout_pct": 0.0,
+        "selected_delta_pp": 0.0,
+        "has_selected_delta": False,
+        "previous_election": "",
         "latest_delta_pp": 0.0,
     }
-    if req.elections:
-        rates = [_safe_pct(e.voted, e.eligible) for e in req.elections]
-        inter_summary["avg_turnout_pct"] = round(float(np.mean(rates)), 1)
-        best_idx = int(np.argmax(rates))
-        inter_summary["best_election"] = req.elections[best_idx].title
+    if official:
+        total_elig = sum(max(0, e.eligible) for e in official)
+        total_voted = sum(max(0, e.voted) for e in official)
+        total_absent = sum(max(0, e.eligible - max(0, e.voted)) for e in official)
+        rates = [_exact_pct(max(0, e.voted), max(0, e.eligible)) for e in official]
+
+        # Exact unrounded rational mean to avoid double-rounding drift
+        raw_rates = [
+            (Decimal(max(0, e.voted)) * Decimal(100)) / Decimal(e.eligible)
+            for e in official
+            if e.eligible > 0
+        ]
+        avg_unweighted = float(_round_half_up_2(sum(raw_rates) / Decimal(len(raw_rates)))) if raw_rates else 0.0
+
+        inter_summary["total_eligible"] = total_elig
+        inter_summary["total_voted"] = total_voted
+        inter_summary["total_absent"] = total_absent
+        inter_summary["weighted_turnout_pct"] = _exact_pct(total_voted, total_elig)
+        inter_summary["avg_turnout_pct"] = avg_unweighted
+
+        best_idx = max(range(len(official)), key=lambda i: rates[i])
+        inter_summary["best_election"] = official[best_idx].title
         inter_summary["best_turnout_pct"] = rates[best_idx]
-        if len(req.elections) >= 2:
-            delta = round(rates[-1] - rates[-2], 1)
-            inter_summary["latest_delta_pp"] = delta
-            direction = "up" if delta >= 0 else "down"
-            insights.append(
-                f"Turnout moved {direction} {abs(delta):.1f} pp compared to the previous election ({req.elections[-2].title})."
-            )
+
+        if len(official) >= 2:
+            inter_summary["latest_delta_pp"] = _sub_dec(rates[-1], rates[-2])
+
+        # Selected-election delta vs its true immediate predecessor in chronological official history
+        if sel is not None:
+            for idx, e in enumerate(official):
+                if e.id == sel.id and idx > 0:
+                    delta = _sub_dec(rates[idx], rates[idx - 1])
+                    inter_summary["selected_delta_pp"] = delta
+                    inter_summary["has_selected_delta"] = True
+                    inter_summary["previous_election"] = official[idx - 1].title
+                    direction = "up" if delta >= 0 else "down"
+                    insights.append(
+                        f"Turnout in {sel.title} moved {direction} {abs(delta):.2f} pp compared to the previous election ({official[idx - 1].title})."
+                    )
+                    break
 
         with _PLOT_LOCK:
-            charts["inter_election_trend"] = _render_inter_election_trend(req.elections)
-            cohort_b64 = _render_inter_election_cohort(req.elections)
+            charts["inter_election_trend"] = _render_inter_election_trend(official)
+            cohort_b64 = _render_inter_election_cohort(official)
             if cohort_b64:
                 charts["inter_election_cohort"] = cohort_b64
 

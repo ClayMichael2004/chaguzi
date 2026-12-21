@@ -51,4 +51,22 @@ func TestDemographicTagNormalizationAndLabels(t *testing.T) {
 	if VoterEligibleForPosition(maleTags, []string{"group:pwd"}) {
 		t.Fatal("non-PWD voter MUST NOT be eligible for PWD Voters Only post")
 	}
+
+	// Mutual exclusivity: explicit genderRaw overrides conflicting gender tags in rawExtra
+	dedupGender := MergeDemographicTags("female", false, "gender:male, male, faculty:law")
+	wantDedup := []string{"faculty:law", "gender:female"}
+	if !reflect.DeepEqual(dedupGender, wantDedup) {
+		t.Fatalf("expected single mutually-exclusive gender tag %v, got %v", wantDedup, dedupGender)
+	}
+	// When genderRaw is empty, only one gender tag from rawExtra is kept (deterministic sort from ParseTags)
+	oneFromExtra := MergeDemographicTags("", false, "gender:male, gender:female")
+	gCount := 0
+	for _, tg := range oneFromExtra {
+		if len(tg) > 7 && tg[:7] == "gender:" {
+			gCount++
+		}
+	}
+	if gCount != 1 {
+		t.Fatalf("expected exactly 1 gender tag to prevent double-counting, got %v", oneFromExtra)
+	}
 }

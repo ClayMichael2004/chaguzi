@@ -77,3 +77,57 @@ func TestClientCallsPythonCachesAndFallsBack(t *testing.T) {
 		t.Fatal("expected valid SVG payload from fallback engine")
 	}
 }
+
+func TestFallbackMathIntegrityParityWithPython(t *testing.T) {
+	// 1/11 = 9.09%, complement = 90.91%, sum = 100.00%; 1/16 = 6.25% exact (HALF_UP)
+	vp, ap := complementaryPct(1, 11)
+	if vp != 9.09 || ap != 90.91 {
+		t.Fatalf("expected 9.09 / 90.91, got %.2f / %.2f", vp, ap)
+	}
+	if got := exactPct(1, 16); got != 6.25 {
+		t.Fatalf("expected 6.25 for 1/16, got %.2f", got)
+	}
+
+	// Exact same fixture as Python test_ties_simpsons_paradox_predecessor_delta_sandbox_and_discrepancy
+	req := AnalyzeRequest{
+		OrgName: "Audit Test Org",
+		SelectedElection: &ElectionAnalyticsInput{
+			ID: "e2", Title: "Main Election", Status: "CERTIFIED",
+			Eligible: 1000, Voted: 500, Absent: 500, BallotsCounted: 500,
+			Positions: []PositionInput{
+				{
+					Title: "Three-Way Tie Seat", Eligible: 9, VotesCast: 9,
+					Candidates: []CandidateInput{{Name: "A", Votes: 3}, {Name: "B", Votes: 3}, {Name: "C", Votes: 3}},
+				},
+				{
+					Title: "Overcount Seat", Eligible: 5, VotesCast: 6, Abstentions: 1,
+					Candidates: []CandidateInput{{Name: "X", Votes: 4}, {Name: "Y", Votes: 2}},
+				},
+			},
+		},
+		Elections: []ElectionAnalyticsInput{
+			{ID: "e1", Title: "Small 2024", Status: "ARCHIVED", Eligible: 2, Voted: 2},
+			{ID: "e2", Title: "Main Election", Status: "CERTIFIED", Eligible: 1000, Voted: 500},
+			{ID: "e3", Title: "Later 2026", Status: "CERTIFIED", Eligible: 100, Voted: 90},
+			{ID: "sbx", Title: "Sandbox Drill", Status: "CERTIFIED", IsSandbox: true, Eligible: 4, Voted: 4},
+		},
+	}
+
+	res := ComputeFallback(req)
+	if res.PositionAnalytics[0].Winner != "Tie (A / B / C)" || !res.PositionAnalytics[0].Reconciled {
+		t.Fatalf("unexpected 3-way tie insight: %+v", res.PositionAnalytics[0])
+	}
+	if res.PositionAnalytics[1].Reconciled || res.PositionAnalytics[1].Discrepancy != 2 {
+		t.Fatalf("expected discrepancy=2 on overcount seat: %+v", res.PositionAnalytics[1])
+	}
+	inter := res.InterElectionSummary
+	if inter.ElectionCount != 3 || inter.TotalEligible != 1102 || inter.TotalVoted != 592 {
+		t.Fatalf("unexpected official election totals: %+v", inter)
+	}
+	if inter.WeightedTurnoutPct != 53.72 || inter.AvgTurnoutPct != 80.00 {
+		t.Fatalf("expected weighted=53.72 avg=80.00, got %+v", inter)
+	}
+	if !inter.HasSelectedDelta || inter.PreviousElection != "Small 2024" || inter.SelectedDeltaPP != -50.00 {
+		t.Fatalf("expected selected delta -50.00 vs Small 2024, got %+v", inter)
+	}
+}

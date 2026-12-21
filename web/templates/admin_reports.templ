@@ -82,16 +82,23 @@ templ AdminReportsPage(
 					<div class="stat-card">
 						<div class="stat-label">Voted</div>
 						<div class="stat-value stat-value-accent">{ fmt.Sprintf("%d", selRow.Voted) }</div>
-						<div class="stat-subnote">{ fmt.Sprintf("%.1f%% turnout", selRow.TurnoutPct) }</div>
+						<div class="stat-subnote">{ fmt.Sprintf("%.2f%% turnout", selRow.TurnoutPct) }</div>
 					</div>
 					<div class="stat-card">
 						<div class="stat-label">Did Not Vote (Absent)</div>
 						<div class="stat-value">{ fmt.Sprintf("%d", selRow.Absent) }</div>
-						<div class="stat-subnote">{ turnoutStr(selRow.Eligible, selRow.Absent) } of eligible</div>
+						<div class="stat-subnote">{ complementPctStr(selRow.Eligible, selRow.Voted) } of eligible</div>
 					</div>
 					<div class="stat-card">
-						<div class="stat-label">Ballots Tallied</div>
-						<div class="stat-value">{ fmt.Sprintf("%d", selRow.BallotsCounted) }</div>
+						<div class="stat-label">Position Ballots Tallied</div>
+						<div class="stat-value">
+							if selRow.IsCertified {
+								{ fmt.Sprintf("%d", selRow.BallotsCounted) }
+							} else {
+								Pending
+							}
+						</div>
+						<div class="stat-subnote">Across all contested seats</div>
 					</div>
 					<div class="stat-card">
 						<div class="stat-label">Analytics Engine</div>
@@ -195,7 +202,7 @@ templ AdminReportsPage(
 										<td class="table-num">{ fmt.Sprintf("%d", d.Eligible) }</td>
 										<td class="table-num">{ fmt.Sprintf("%d", d.Voted) }</td>
 										<td class="table-num">{ fmt.Sprintf("%d", d.Absent) }</td>
-										<td class="table-num"><strong>{ fmt.Sprintf("%.1f%%", d.TurnoutPct) }</strong></td>
+										<td class="table-num"><strong>{ fmt.Sprintf("%.2f%%", d.TurnoutPct) }</strong></td>
 									</tr>
 								}
 							</tbody>
@@ -223,6 +230,7 @@ templ AdminReportsPage(
 									<th>Rating</th>
 									<th>Abstentions</th>
 									<th>Absent</th>
+									<th>Audit</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -241,10 +249,17 @@ templ AdminReportsPage(
 											}
 										</td>
 										<td>{ p.Winner }</td>
-										<td class="table-num">{ fmt.Sprintf("%d (%.1f%%)", p.MarginVotes, p.MarginPct) }</td>
+										<td class="table-num">{ fmt.Sprintf("%d (%.2f%%)", p.MarginVotes, p.MarginPct) }</td>
 										<td><span class={ competitivenessBadgeClass(p.Competitiveness) }>{ p.Competitiveness }</span></td>
 										<td class="table-num">{ fmt.Sprintf("%d", p.Abstentions) }</td>
 										<td class="table-num">{ fmt.Sprintf("%d", p.Absent) }</td>
+										<td>
+											if p.Reconciled {
+												<span class="badge-status COMPLETED">Reconciled</span>
+											} else {
+												<span class="badge-status FAILED">{ fmt.Sprintf("Discrepancy %+d", p.Discrepancy) }</span>
+											}
+										</td>
 									</tr>
 								}
 							</tbody>
@@ -258,7 +273,7 @@ templ AdminReportsPage(
 					<div>
 						<h3 class="panel-title">Inter-Election Comparisons</h3>
 						<p class="panel-subtitle">
-							{ fmt.Sprintf("Across %d completed election(s) · Average turnout: %.1f%%", report.InterElectionSummary.ElectionCount, report.InterElectionSummary.AvgTurnoutPct) }
+							{ fmt.Sprintf("Across %d official election(s) · Weighted turnout: %.2f%% (%d/%d) · Per-election mean: %.2f%%", report.InterElectionSummary.ElectionCount, report.InterElectionSummary.WeightedTurnoutPct, report.InterElectionSummary.TotalVoted, report.InterElectionSummary.TotalEligible, report.InterElectionSummary.AvgTurnoutPct) }
 						</p>
 					</div>
 				</div>
@@ -299,7 +314,7 @@ templ AdminReportsPage(
 									<td class="table-num">{ fmt.Sprintf("%d", row.Eligible) }</td>
 									<td class="table-num">{ fmt.Sprintf("%d", row.Voted) }</td>
 									<td class="table-num">{ fmt.Sprintf("%d", row.Absent) }</td>
-									<td class="table-num"><strong>{ fmt.Sprintf("%.1f%%", row.TurnoutPct) }</strong></td>
+									<td class="table-num"><strong>{ fmt.Sprintf("%.2f%%", row.TurnoutPct) }</strong></td>
 									<td>
 										<div class="entity-row-actions">
 											if row.IsCertified {

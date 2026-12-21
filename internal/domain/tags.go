@@ -72,13 +72,22 @@ func normalizeCanonicalTag(raw string) string {
 
 // MergeDemographicTags merges a gender selection, optional PWD flag, and freeform tags
 // into a canonical, deduplicated, deterministically sorted tag slice.
+// Enforces mutual exclusivity on gender:* tags (explicit genderRaw wins; otherwise first gender:* in rawExtra)
+// so a voter is never double-counted in gender turnout totals.
 func MergeDemographicTags(genderRaw string, isPWD bool, rawExtra string) []string {
 	seen := make(map[string]bool)
+	hasGender := false
 	out := make([]string, 0, 4)
 
 	add := func(tag string) {
 		if tag == "" || seen[tag] {
 			return
+		}
+		if strings.HasPrefix(tag, "gender:") {
+			if hasGender {
+				return
+			}
+			hasGender = true
 		}
 		seen[tag] = true
 		out = append(out, tag)

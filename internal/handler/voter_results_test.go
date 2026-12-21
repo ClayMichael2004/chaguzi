@@ -316,3 +316,76 @@ func TestVoterCrossElectionIsolationAndResultsStrictGating(t *testing.T) {
 		}
 	}
 }
+
+func TestExactTieNeverDeclaresWinnerAndDemographicCompleteness(t *testing.T) {
+	tenant := domain.Tenant{ID: uuid.New(), Slug: "kabarak", Name: "Kabarak University"}
+	elID := uuid.New()
+	posID := uuid.New()
+	c1, c2, c3 := uuid.New(), uuid.New(), uuid.New()
+
+	ballotRepo := &fakeBallotConfigRepo{
+		positions: []domain.Position{{ID: posID, TenantID: tenant.ID, ElectionID: elID, Title: "President", CategoryName: "Exec"}},
+		candidates: []domain.Candidate{
+			{ID: c1, TenantID: tenant.ID, ElectionID: elID, PositionID: posID, FullName: "Alpha Candidate"},
+			{ID: c2, TenantID: tenant.ID, ElectionID: elID, PositionID: posID, FullName: "Beta Candidate"},
+			{ID: c3, TenantID: tenant.ID, ElectionID: elID, PositionID: posID, FullName: "Gamma Candidate"},
+		},
+	}
+	tallyRepo := fakeResultsTallyRepo{
+		tallies: []domain.TallyRow{
+			{PositionID: posID, CandidateID: &c1, VoteCount: 10},
+			{PositionID: posID, CandidateID: &c2, VoteCount: 10},
+			{PositionID: posID, CandidateID: &c3, VoteCount: 5},
+		},
+		manifest: domain.CertifiedManifest{EligibleCount: 30, TurnoutCount: 25, BallotsCounted: 25, CertifiedAt: time.Now()},
+	}
+	voters := fakeTurnoutList{
+		voters: make([]domain.Voter, 30),
+	}
+	for i := 0; i < 30; i++ {
+		tags := []string(nil)
+		if i < 10 {
+			tags = []string{"gender:female", "group:pwd"}
+		}
+		voters.voters[i] = domain.Voter{ElectionID: elID, EmailHash: string(rune('a' + i)), Tags: tags, TokenIssued: i < 25}
+	}
+
+	st, _ := storage.NewLocalStore(t.TempDir(), "http://localhost/media")
+	lb, pdfRes, err := buildElectionResultsPositions(context.Background(), tenant.ID, elID, ballotRepo, tallyRepo, voters, st)
+	if err != nil {
+		t.Fatalf("buildElectionResultsPositions failed: %v", err)
+	}
+	cands := lb[0].Candidates
+	if cands[0].Elected || cands[1].Elected || !cands[0].Tied || !cands[1].Tied {
+		t.Fatalf("SECURITY/MATH FAILURE: exact tie must mark neither Elected and both Tied, got %+v", cands)
+	}
+	if cands[0].Rank != 1 || cands[1].Rank != 1 || cands[2].Rank != 3 {
+		t.Fatalf("expected standard competition ranking (1, 1, 3), got (%d, %d, %d)", cands[0].Rank, cands[1].Rank, cands[2].Rank)
+	}
+	if !lb[0].Reconciled || !pdfRes[0].Reconciled || lb[0].AbsentCount != 5 {
+		t.Fatalf("expected reconciled position with 5 absent voters, got lb=%+v pdf=%+v", lb[0], pdfRes[0])
+	}
+
+	// Partial demographic tagging must reconcile Gender & PWD to 100% of eligible voters
+	tagCounts, _ := voters.AggregateTagTurnoutByTenant(context.Background(), tenant.ID)
+	demos := buildCompleteDemographics(tagCounts[elID], 30, 25)
+	gElig, pElig := 0, 0
+	hasUnspec, hasNonPWD := false, false
+	for _, d := range demos {
+		if d.Dimension == "Gender" {
+			gElig += d.Eligible
+			if d.Tag == "gender:unspecified" {
+				hasUnspec = true
+			}
+		}
+		if d.Dimension == "Inclusion & Accessibility" {
+			pElig += d.Eligible
+			if d.Tag == "group:non-pwd" {
+				hasNonPWD = true
+			}
+		}
+	}
+	if !hasUnspec || gElig != 30 || !hasNonPWD || pElig != 30 {
+		t.Fatalf("expected complete demographic reconciliation to 30 eligible each, got gElig=%d (unspec=%v) pElig=%d (nonPWD=%v)", gElig, hasUnspec, pElig, hasNonPWD)
+	}
+}

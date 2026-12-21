@@ -5,9 +5,11 @@ import (
 	"encoding/csv"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/analytics"
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
@@ -102,9 +104,9 @@ func (h *AdminReportsHandler) ReportsPage(w http.ResponseWriter, r *http.Request
 			reportable = append(reportable, el)
 		}
 	}
-	// Chronological order for inter-election trend lines
+	// Chronological order by effective completion time for accurate inter-election trends
 	sort.Slice(reportable, func(i, j int) bool {
-		return reportable[i].CreatedAt.Before(reportable[j].CreatedAt)
+		return effectiveElectionTime(reportable[i]).Before(effectiveElectionTime(reportable[j]))
 	})
 
 	selectedParam := strings.TrimSpace(r.URL.Query().Get("election"))
@@ -140,7 +142,7 @@ func (h *AdminReportsHandler) ReportsPage(w http.ResponseWriter, r *http.Request
 	// Reorder comparisons newest-first for table display
 	tableRows := append([]templates.ReportElectionRow(nil), comparisons...)
 	sort.Slice(tableRows, func(i, j int) bool {
-		return tableRows[i].Election.CreatedAt.After(tableRows[j].Election.CreatedAt)
+		return effectiveElectionTime(tableRows[i].Election).After(effectiveElectionTime(tableRows[j].Election))
 	})
 
 	render(w, r, http.StatusOK, templates.AdminReportsPage(meta, tenant, selected, reportable, tableRows, res))
@@ -169,7 +171,7 @@ func (h *AdminReportsHandler) ServeChart(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	sort.Slice(reportable, func(i, j int) bool {
-		return reportable[i].CreatedAt.Before(reportable[j].CreatedAt)
+		return effectiveElectionTime(reportable[i]).Before(effectiveElectionTime(reportable[j]))
 	})
 	if len(reportable) == 0 {
 		http.NotFound(w, r)
@@ -276,33 +278,119 @@ func (h *AdminReportsHandler) DownloadTurnoutCSV(w http.ResponseWriter, r *http.
 	cw.Flush()
 }
 
+func effectiveElectionTime(el domain.Election) time.Time {
+	if el.CertifiedAt != nil {
+		return *el.CertifiedAt
+	}
+	if el.ClosedAt != nil {
+		return *el.ClosedAt
+	}
+	return el.CreatedAt
+}
+
+func halfUpPct2(part, total int) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return math.Floor(float64(part)*10000.0/float64(total)+0.5) / 100.0
+}
+
+// buildCompleteDemographics appends "Not Specified" (for Gender) and "General / Non-PWD" (for PWD)
+// whenever those dimensions are partially tagged so every cohort table reconciles to 100% of eligible voters.
+func buildCompleteDemographics(tagCounts []domain.TagTurnout, eligible, voted int) []analytics.DemographicInput {
+	demos := make([]analytics.DemographicInput, 0, len(tagCounts)+2)
+	genderElig, genderVoted := 0, 0
+	hasGender := false
+	pwdElig, pwdVoted := 0, 0
+	hasPWD := false
+
+	for _, tt := range tagCounts {
+		dim, lbl := domain.ClassifyTag(tt.Tag)
+		if dim == "Gender" {
+			hasGender = true
+			genderElig += tt.Eligible
+			genderVoted += tt.Voted
+		} else if tt.Tag == "group:pwd" {
+			hasPWD = true
+			pwdElig += tt.Eligible
+			pwdVoted += tt.Voted
+		}
+		demos = append(demos, analytics.DemographicInput{
+			Dimension: dim,
+			Label:     lbl,
+			Tag:       tt.Tag,
+			Eligible:  tt.Eligible,
+			Voted:     tt.Voted,
+			Absent:    max(0, tt.Eligible-tt.Voted),
+		})
+	}
+	if hasGender && genderElig < eligible {
+		remElig := eligible - genderElig
+		remVoted := max(0, voted-genderVoted)
+		demos = append(demos, analytics.DemographicInput{
+			Dimension: "Gender",
+			Label:     "Not Specified",
+			Tag:       "gender:unspecified",
+			Eligible:  remElig,
+			Voted:     remVoted,
+			Absent:    max(0, remElig-remVoted),
+		})
+	}
+	if hasPWD && pwdElig < eligible {
+		remElig := eligible - pwdElig
+		remVoted := max(0, voted-pwdVoted)
+		demos = append(demos, analytics.DemographicInput{
+			Dimension: "Inclusion & Accessibility",
+			Label:     "General / Non-PWD",
+			Tag:       "group:non-pwd",
+			Eligible:  remElig,
+			Voted:     remVoted,
+			Absent:    max(0, remElig-remVoted),
+		})
+	}
+	return demos
+}
+
 func (h *AdminReportsHandler) DownloadDemographicsCSV(w http.ResponseWriter, r *http.Request) {
 	tenant, el, ok := h.resolveAdminElection(w, r, false)
 	if !ok {
 		return
 	}
+	eligible, voted := 0, 0
+	if batch, ok := h.voters.(BatchTurnoutCounter); ok {
+		if m, err := batch.CountTurnoutByTenant(r.Context(), tenant.ID); err == nil {
+			eligible, voted = m[el.ID][0], m[el.ID][1]
+		}
+	}
+	if eligible == 0 {
+		if voters, err := h.voters.ListAllVotersForHash(r.Context(), tenant.ID, el.ID); err == nil {
+			eligible = len(voters)
+			for _, v := range voters {
+				if v.TokenIssued {
+					voted++
+				}
+			}
+		}
+	}
 	tagTurnout := h.loadTagTurnoutForTenant(r.Context(), tenant.ID)[el.ID]
+	demos := buildCompleteDemographics(tagTurnout, eligible, voted)
+
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s-demographics.csv"`, tenant.Slug, el.Slug))
 	w.Header().Set("Cache-Control", "no-store")
 
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"dimension", "cohort", "tag", "eligible", "voted", "absent", "turnout_pct"})
-	for _, tt := range tagTurnout {
-		dim, label := domain.ClassifyTag(tt.Tag)
-		absent := max(0, tt.Eligible-tt.Voted)
-		pct := 0.0
-		if tt.Eligible > 0 {
-			pct = float64(tt.Voted) * 100.0 / float64(tt.Eligible)
-		}
+	for _, d := range demos {
+		pct := halfUpPct2(d.Voted, d.Eligible)
 		_ = cw.Write([]string{
-			domain.NeutralizeCSVCell(dim),
-			domain.NeutralizeCSVCell(label),
-			domain.NeutralizeCSVCell(tt.Tag),
-			fmt.Sprintf("%d", tt.Eligible),
-			fmt.Sprintf("%d", tt.Voted),
-			fmt.Sprintf("%d", absent),
-			fmt.Sprintf("%.1f", pct),
+			domain.NeutralizeCSVCell(d.Dimension),
+			domain.NeutralizeCSVCell(d.Label),
+			domain.NeutralizeCSVCell(d.Tag),
+			fmt.Sprintf("%d", d.Eligible),
+			fmt.Sprintf("%d", d.Voted),
+			fmt.Sprintf("%d", d.Absent),
+			fmt.Sprintf("%.2f", pct),
 		})
 	}
 	cw.Flush()
@@ -345,7 +433,7 @@ func (h *AdminReportsHandler) loadTagTurnoutForTenant(ctx context.Context, tenan
 }
 
 func (h *AdminReportsHandler) analyticsCacheKey(tenantID uuid.UUID, selected domain.Election, reportableCount int) string {
-	return fmt.Sprintf("analytics:v2:%s:%s:%s:%d:%d", tenantID, selected.ID, selected.Status, selected.UpdatedAt.Unix(), reportableCount)
+	return fmt.Sprintf("analytics:v3:%s:%s:%s:%d:%d", tenantID, selected.ID, selected.Status, selected.UpdatedAt.Unix(), reportableCount)
 }
 
 func (h *AdminReportsHandler) buildAnalyticsRequest(
@@ -375,32 +463,24 @@ func (h *AdminReportsHandler) buildAnalyticsRequest(
 	for _, el := range reportable {
 		tc := turnoutByEl[el.ID]
 		eligible, voted := tc[0], tc[1]
-		ballotsCounted := voted
+		ballotsCounted := 0
+		isCertified := el.Status == domain.StatusCertified || el.Status == domain.StatusArchived
 		if m, ok := manifestsByEl[el.ID]; ok {
 			eligible = m.EligibleCount
 			voted = m.TurnoutCount
 			ballotsCounted = m.BallotsCounted
+			isCertified = true
 		}
 		absent := max(0, eligible-voted)
 
-		demos := make([]analytics.DemographicInput, 0, len(tagsByEl[el.ID]))
-		for _, tt := range tagsByEl[el.ID] {
-			dim, lbl := domain.ClassifyTag(tt.Tag)
-			demos = append(demos, analytics.DemographicInput{
-				Dimension: dim,
-				Label:     lbl,
-				Tag:       tt.Tag,
-				Eligible:  tt.Eligible,
-				Voted:     tt.Voted,
-				Absent:    max(0, tt.Eligible-tt.Voted),
-			})
-		}
+		demos := buildCompleteDemographics(tagsByEl[el.ID], eligible, voted)
 
 		in := analytics.ElectionAnalyticsInput{
 			ID:             el.ID.String(),
 			Title:          el.Title,
 			Status:         string(el.Status),
-			CreatedAt:      el.CreatedAt.UTC().Format("2006-01-02"),
+			IsSandbox:      el.IsSandbox,
+			CreatedAt:      effectiveElectionTime(el).UTC().Format("2006-01-02"),
 			Eligible:       eligible,
 			Voted:          voted,
 			Absent:         absent,
@@ -409,10 +489,7 @@ func (h *AdminReportsHandler) buildAnalyticsRequest(
 		}
 		elInputs = append(elInputs, in)
 
-		turnoutPct := 0.0
-		if eligible > 0 {
-			turnoutPct = float64(voted) * 100.0 / float64(eligible)
-		}
+		turnoutPct := halfUpPct2(voted, eligible)
 		comparisons = append(comparisons, templates.ReportElectionRow{
 			Election:       el,
 			Eligible:       eligible,
@@ -420,7 +497,7 @@ func (h *AdminReportsHandler) buildAnalyticsRequest(
 			Absent:         absent,
 			BallotsCounted: ballotsCounted,
 			TurnoutPct:     turnoutPct,
-			IsCertified:    el.Status == domain.StatusCertified || el.Status == domain.StatusArchived,
+			IsCertified:    isCertified,
 		})
 
 		if el.ID == selected.ID {
