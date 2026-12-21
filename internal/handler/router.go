@@ -54,6 +54,11 @@ func NewRouter(d RouterDeps) http.Handler {
 
 	electionSvc := service.NewElectionService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.AuditStore, cfg.KeyEncryptionKey)
 	votingSvc := service.NewVotingService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.Cache, d.Mailer, cfg.KeyEncryptionKey, cfg.OTPPepper)
+	voterIPLimit := cfg.VoterIPRateLimit
+	if voterIPLimit <= 0 {
+		voterIPLimit = 1500
+	}
+	votingSvc.SetVoterIPRateLimit(voterIPLimit)
 	if d.SMSSender != nil {
 		votingSvc.SetSMSSender(d.SMSSender)
 	}
@@ -188,7 +193,7 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/verify-otp", withTenant(http.HandlerFunc(voter.VerifyOTP)))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/ballot", withVoter(voter.BallotBooth))
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/issue-tokens", withVoter(voter.IssueTokens))
-	castLimitMW := middleware.IPRateLimit(limiter, "ballot_cast_ip", 40, 5*time.Minute, cfg.TrustProxyHeaders, cfg.OTPPepper, true)
+	castLimitMW := middleware.IPRateLimit(limiter, "ballot_cast_ip", voterIPLimit, 5*time.Minute, cfg.TrustProxyHeaders, cfg.OTPPepper, true)
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/cast", castLimitMW(middleware.AnonymousCastGuard(withTenant(http.HandlerFunc(voter.CastBallot)))))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/receipt", withTenant(http.HandlerFunc(voter.Receipt)))
 
@@ -202,10 +207,18 @@ func NewRouter(d RouterDeps) http.Handler {
 	csrfMW := middleware.CSRF(cfg.SessionSecret, cfg.CookieSecure, "/ballot/cast")
 	bodyMW := middleware.MaxBodyBytes(2<<20, 12<<20)
 
+	maxInFlight := cfg.MaxInFlightRequests
+	if maxInFlight <= 0 {
+		maxInFlight = 1024
+	}
 	return middleware.RequestID(
-		middleware.StructuredLogger(
-			middleware.RecovererWithRenderer(renderError)(
-				middleware.Gzip(secMW(maintMW(bodyMW(csrfMW(mux))))),
+		middleware.ConcurrencyLimit(maxInFlight)(
+			middleware.HostValidation(cfg.AllowedHosts)(
+				middleware.StructuredLogger(
+					middleware.RecovererWithRenderer(renderError)(
+						middleware.Gzip(secMW(maintMW(bodyMW(csrfMW(mux))))),
+					),
+				),
 			),
 		),
 	)

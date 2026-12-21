@@ -15,14 +15,25 @@ type Pool struct {
 	Raw *pgxpool.Pool
 }
 
-// Connect establishes a PostgreSQL connection pool and verifies connectivity.
+// Connect establishes a PostgreSQL connection pool with default maxConns=30 and verifies connectivity.
 func Connect(ctx context.Context, databaseURL string) (*Pool, error) {
+	return ConnectWithMaxConns(ctx, databaseURL, 30)
+}
+
+// ConnectWithMaxConns establishes a PostgreSQL connection pool with an explicit max connection cap.
+func ConnectWithMaxConns(ctx context.Context, databaseURL string, maxConns int32) (*Pool, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	cfg.MaxConns = 25
-	cfg.MinConns = 2
+	if maxConns < 5 {
+		maxConns = 5
+	}
+	if maxConns > 200 {
+		maxConns = 200
+	}
+	cfg.MaxConns = maxConns
+	cfg.MinConns = min(4, maxConns)
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second

@@ -4,12 +4,12 @@
 */
 
 :root {
-  --bg: #fafafa;
+  --bg: #f5f5f7;
   --surface: #ffffff;
-  --surface-subtle: #fafafa;
-  --surface-hover: #f4f4f5;
-  --border: #e4e4e7;
-  --border-hover: #d4d4d8;
+  --surface-subtle: #f9f9fb;
+  --surface-hover: #f0f0f4;
+  --border: rgba(9, 9, 11, 0.09);
+  --border-hover: rgba(9, 9, 11, 0.18);
 
   --text: #09090b;
   --text-secondary: #3f3f46;
@@ -38,19 +38,19 @@
   --shell-max: 1680px;
   --shell-pct: 90%;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
 
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 16px 32px -6px rgba(9, 9, 11, 0.12), 0 4px 12px -2px rgba(9, 9, 11, 0.05);
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 8px 24px -6px rgba(9, 9, 11, 0.08), 0 2px 6px -1px rgba(9, 9, 11, 0.04);
+  --shadow-lg: 0 24px 48px -12px rgba(9, 9, 11, 0.16), 0 6px 16px -4px rgba(9, 9, 11, 0.06);
 
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-fast: 140ms;
-  --dur-base: 220ms;
-  --dur-slow: 320ms;
+  --dur-fast: 160ms;
+  --dur-base: 260ms;
+  --dur-slow: 360ms;
 }
 
 *,
@@ -62,7 +62,7 @@
 }
 
 html {
-  font-family: "Segoe UI Variable Text", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -140,17 +140,19 @@ select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px rgba(5, 150, 105, 0.45);
 }
 
-/* Header & Navigation */
+/* Header & Navigation (Apple frosted glass) */
 .navbar {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
   z-index: 100;
-  transition: box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+  transition: box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
 }
 
 .navbar.is-scrolled {
@@ -281,7 +283,7 @@ textarea:focus-visible,
 }
 
 .nav-btn:active {
-  transform: translateY(0);
+  transform: scale(0.985);
 }
 
 /* Main Shell Container (Unified 90% Viewport Width) */
@@ -377,10 +379,11 @@ textarea:focus-visible,
 
 /* Hero Banner */
 .hero-banner {
-  background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f9fbfa 100%);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 28px 32px;
+  box-shadow: var(--shadow-sm);
+  padding: 30px 34px;
   margin-bottom: 24px;
   display: flex;
   flex-direction: column;
@@ -509,8 +512,9 @@ textarea:focus-visible,
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--text);
+  background: #0b3d2c;
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(11, 61, 44, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -523,7 +527,7 @@ textarea:focus-visible,
 }
 
 .step-title {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: var(--text);
   display: block;
@@ -531,9 +535,9 @@ textarea:focus-visible,
 }
 
 .step-sub {
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   color: var(--text-secondary);
-  line-height: 1.45;
+  line-height: 1.5;
   display: block;
 }
 
@@ -759,7 +763,7 @@ textarea:focus-visible,
 }
 
 .cat-pill:active {
-  transform: translateY(1px);
+  transform: scale(0.985);
 }
 
 .search-wrap {
@@ -1069,11 +1073,13 @@ textarea:focus-visible,
   bottom: 0;
   left: 0;
   right: 0;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 1px solid var(--border);
   padding: 12px 0;
   z-index: 90;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.05);
 }
 
 .ballot-bar-inner {
@@ -1134,9 +1140,10 @@ textarea:focus-visible,
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   padding: 24px;
   margin-bottom: 24px;
-  transition: border-color var(--dur-fast) var(--ease-in-out);
+  transition: border-color var(--dur-fast) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-out);
 }
 
 .card-panel:last-child {
@@ -1720,14 +1727,14 @@ textarea:focus-visible,
 
 .form-control {
   width: 100%;
-  padding: 9px 12px;
+  padding: 10px 13px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   background: var(--surface);
   color: var(--text);
   outline: none;
-  transition: border-color var(--dur-fast) var(--ease-in-out), box-shadow var(--dur-fast) var(--ease-in-out);
+  transition: border-color var(--dur-fast) var(--ease-in-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .form-control:hover {
@@ -1735,8 +1742,8 @@ textarea:focus-visible,
 }
 
 .form-control:focus {
-  border-color: var(--text);
-  box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.08);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3.5px rgba(5, 150, 105, 0.16);
 }
 
 .form-control::placeholder {
@@ -2018,7 +2025,7 @@ input[type="file"].form-control::file-selector-button:hover {
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: translateY(0);
+  transform: scale(0.985);
 }
 
 .btn-primary:disabled {
@@ -2150,7 +2157,7 @@ input[type="file"].form-control::file-selector-button:hover {
 .modal-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   width: 100%;
   max-width: 480px;
   box-shadow: var(--shadow-lg);
@@ -3351,7 +3358,9 @@ button[aria-busy="true"] {
 
 .admin-topbar {
   height: 62px;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 1px solid var(--border);
   padding: 0 28px;
   display: flex;

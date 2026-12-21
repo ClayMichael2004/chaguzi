@@ -13,15 +13,18 @@ import (
 )
 
 // ResolveClientIP extracts the caller IP respecting proxy headers only when trustProxy is enabled.
+// Malformed or spoofed header values fail net.ParseIP validation and safely fall back to r.RemoteAddr.
 func ResolveClientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
 		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
-			return cf
+			if parsed := net.ParseIP(cf); parsed != nil {
+				return parsed.String()
+			}
 		}
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
 			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if first != "" {
-				return first
+			if parsed := net.ParseIP(first); parsed != nil {
+				return parsed.String()
 			}
 		}
 	}

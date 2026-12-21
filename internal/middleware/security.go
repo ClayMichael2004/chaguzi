@@ -44,6 +44,8 @@ func SecurityHeaders(mediaBaseURL string, enableHSTS bool) func(http.Handler) ht
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
+			h.Set("Cross-Origin-Resource-Policy", "same-origin")
 			if enableHSTS {
 				h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 			}

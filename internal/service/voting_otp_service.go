@@ -69,10 +69,18 @@ type VotingService struct {
 	ballots   BallotBoxRepository
 	cache     cache.Store
 	limiter   *cache.RateLimiter
-	mailer    mailer.Sender
-	sms       mailer.SMSSender
-	kek       []byte
-	otpPepper []byte
+	mailer       mailer.Sender
+	sms          mailer.SMSSender
+	kek          []byte
+	otpPepper    []byte
+	voterIPLimit int64
+}
+
+// SetVoterIPRateLimit configures the per-IP voter OTP quota (set high enough for campus NAT Wi-Fi).
+func (s *VotingService) SetVoterIPRateLimit(limit int64) {
+	if limit > 0 {
+		s.voterIPLimit = limit
+	}
 }
 
 func NewVotingService(
@@ -132,7 +140,11 @@ func (s *VotingService) RequestVoterOTP(
 		}
 	}
 
-	if allowed, _, _ := s.limiter.Allow(ctx, "voter_otp_ip", clientIP, 20, 5*time.Minute); !allowed {
+	ipLimit := s.voterIPLimit
+	if ipLimit <= 0 {
+		ipLimit = 1500
+	}
+	if allowed, _, _ := s.limiter.Allow(ctx, "voter_otp_ip", clientIP, ipLimit, 5*time.Minute); !allowed {
 		return "", errors.New("too many verification requests from your network; wait a few minutes")
 	}
 	emailHash := crypto.HashIdentifier(s.otpPepper, email)

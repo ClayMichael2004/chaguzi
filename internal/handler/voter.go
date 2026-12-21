@@ -48,6 +48,13 @@ func (h *VoterHandler) SetRateLimiter(rl *cache.RateLimiter) {
 	h.limiter = rl
 }
 
+func (h *VoterHandler) voterIPLimit() int64 {
+	if h.cfg != nil && h.cfg.VoterIPRateLimit > 0 {
+		return h.cfg.VoterIPRateLimit
+	}
+	return 1500
+}
+
 func NewVoterHandler(
 	cfg *config.Config,
 	elections PublicElectionLookup,
@@ -192,7 +199,7 @@ func (h *VoterHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 
 	if h.limiter != nil {
 		ip := clientIP(r, h.cfg.TrustProxyHeaders)
-		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "voter_verify_ip", ip, 30, 5*time.Minute); !allowed {
+		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "voter_verify_ip", ip, h.voterIPLimit(), 5*time.Minute); !allowed {
 			middleware.SetRetryAfter(w, retryAfter)
 			setFlash(w, "danger", "Too many verification attempts. Wait a few minutes and try again.", h.cfg.CookieSecure)
 			http.Redirect(w, r, "/o/"+tenant.Slug+"/e/"+el.Slug+"?step=otp", http.StatusSeeOther)
@@ -277,7 +284,7 @@ func (h *VoterHandler) IssueTokens(w http.ResponseWriter, r *http.Request) {
 
 	if h.limiter != nil {
 		ip := clientIP(r, h.cfg.TrustProxyHeaders)
-		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "issue_tok_ip", ip, 30, 5*time.Minute); !allowed {
+		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "issue_tok_ip", ip, h.voterIPLimit(), 5*time.Minute); !allowed {
 			middleware.SetRetryAfter(w, retryAfter)
 			writeJSONError(w, http.StatusTooManyRequests, "too many token requests from your network")
 			return

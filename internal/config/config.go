@@ -37,10 +37,14 @@ type Config struct {
 	S3SecretKey        string
 	TurnstileSiteKey   string
 	TurnstileSecretKey string
-	CookieSecure       bool
-	TrustProxyHeaders  bool
-	MaintenanceMode    bool
-	PIIPurgeInterval   time.Duration
+	CookieSecure        bool
+	TrustProxyHeaders   bool
+	MaintenanceMode     bool
+	PIIPurgeInterval    time.Duration
+	DBMaxConns          int
+	MaxInFlightRequests int
+	VoterIPRateLimit    int64
+	AllowedHosts        []string
 }
 
 // Load reads configuration from environment variables (and an optional .env file) and validates required security parameters.
@@ -112,35 +116,50 @@ func Load() (*Config, error) {
 	}
 
 	purgeMinutes := getEnvInt("PII_PURGE_INTERVAL_MINUTES", 60)
+	dbMaxConns := clampInt(getEnvInt("DB_MAX_CONNS", 30), 5, 200)
+	maxInFlight := clampInt(getEnvInt("MAX_INFLIGHT_REQUESTS", 1024), 64, 10000)
+	voterIPLimit := int64(clampInt(getEnvInt("VOTER_IP_RATE_LIMIT", 1500), 40, 10000))
+	var allowedHosts []string
+	if rawHosts := strings.TrimSpace(os.Getenv("ALLOWED_HOSTS")); rawHosts != "" {
+		for _, h := range strings.Split(rawHosts, ",") {
+			if clean := strings.ToLower(strings.TrimSpace(h)); clean != "" {
+				allowedHosts = append(allowedHosts, clean)
+			}
+		}
+	}
 
 	cfg := &Config{
-		Env:                env,
-		Port:               port,
-		BaseURL:            baseURL,
-		MediaBaseURL:       mediaBaseURL,
-		DatabaseURL:        dbURL,
-		RedisURL:           os.Getenv("REDIS_URL"),
-		SessionSecret:      []byte(sessionSecret),
-		KeyEncryptionKey:   kek,
-		OTPPepper:          []byte(otpPepper),
-		EmailProvider:      emailProvider,
-		ResendAPIKey:       os.Getenv("RESEND_API_KEY"),
-		BrevoAPIKey:        os.Getenv("BREVO_API_KEY"),
-		EmailFrom:          getEnv("EMAIL_FROM", "no-reply@chaguzi.local"),
-		EmailFromName:      getEnv("EMAIL_FROM_NAME", "Chaguzi Voting Portal"),
-		StorageProvider:    storageProvider,
-		LocalStorageDir:    getEnv("LOCAL_STORAGE_DIR", "./local_media"),
-		S3Bucket:           os.Getenv("S3_BUCKET"),
-		S3Region:           getEnv("S3_REGION", "auto"),
-		S3Endpoint:         os.Getenv("S3_ENDPOINT"),
-		S3AccessKey:        os.Getenv("S3_ACCESS_KEY"),
-		S3SecretKey:        os.Getenv("S3_SECRET_KEY"),
-		TurnstileSiteKey:   os.Getenv("TURNSTILE_SITE_KEY"),
-		TurnstileSecretKey: os.Getenv("TURNSTILE_SECRET_KEY"),
-		CookieSecure:       getEnvBool("COOKIE_SECURE", env == "production"),
-		TrustProxyHeaders:  getEnvBool("TRUST_PROXY_HEADERS", env == "production"),
-		MaintenanceMode:    getEnvBool("MAINTENANCE_MODE", false),
-		PIIPurgeInterval:   time.Duration(purgeMinutes) * time.Minute,
+		Env:                 env,
+		Port:                port,
+		BaseURL:             baseURL,
+		MediaBaseURL:        mediaBaseURL,
+		DatabaseURL:         dbURL,
+		RedisURL:            os.Getenv("REDIS_URL"),
+		SessionSecret:       []byte(sessionSecret),
+		KeyEncryptionKey:    kek,
+		OTPPepper:           []byte(otpPepper),
+		EmailProvider:       emailProvider,
+		ResendAPIKey:        os.Getenv("RESEND_API_KEY"),
+		BrevoAPIKey:         os.Getenv("BREVO_API_KEY"),
+		EmailFrom:           getEnv("EMAIL_FROM", "no-reply@chaguzi.local"),
+		EmailFromName:       getEnv("EMAIL_FROM_NAME", "Chaguzi Voting Portal"),
+		StorageProvider:     storageProvider,
+		LocalStorageDir:     getEnv("LOCAL_STORAGE_DIR", "./local_media"),
+		S3Bucket:            os.Getenv("S3_BUCKET"),
+		S3Region:            getEnv("S3_REGION", "auto"),
+		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
+		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
+		TurnstileSiteKey:    os.Getenv("TURNSTILE_SITE_KEY"),
+		TurnstileSecretKey:  os.Getenv("TURNSTILE_SECRET_KEY"),
+		CookieSecure:        getEnvBool("COOKIE_SECURE", env == "production"),
+		TrustProxyHeaders:   getEnvBool("TRUST_PROXY_HEADERS", env == "production"),
+		MaintenanceMode:     getEnvBool("MAINTENANCE_MODE", false),
+		PIIPurgeInterval:    time.Duration(purgeMinutes) * time.Minute,
+		DBMaxConns:          dbMaxConns,
+		MaxInFlightRequests: maxInFlight,
+		VoterIPRateLimit:    voterIPLimit,
+		AllowedHosts:        allowedHosts,
 	}
 
 	if cfg.EmailProvider == "resend" && cfg.ResendAPIKey == "" {
@@ -154,6 +173,16 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func clampInt(v, minVal, maxVal int) int {
+	if v < minVal {
+		return minVal
+	}
+	if v > maxVal {
+		return maxVal
+	}
+	return v
 }
 
 func decodeKey32(raw string) ([]byte, error) {

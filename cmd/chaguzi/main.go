@@ -48,7 +48,7 @@ func main() {
 		log.Fatal("DATABASE_URL must be set (PostgreSQL is required for RLS and migrations)")
 	}
 
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	pool, err := db.ConnectWithMaxConns(ctx, cfg.DatabaseURL, int32(cfg.DBMaxConns))
 	if err != nil {
 		log.Fatalf("database connection failed: %v", err)
 	}
@@ -145,6 +145,7 @@ func main() {
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	go func() {
