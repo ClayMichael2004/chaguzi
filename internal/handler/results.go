@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -221,11 +222,22 @@ func buildElectionResultsPositions(
 
 		lbCands := make([]templates.LeaderboardCandidate, 0, len(cList))
 		pdfCands := make([]pdf.CandidateResult, 0, len(cList))
+		topVotes := 0
+		if len(cList) > 0 {
+			topVotes = votesByCand[cList[0].ID]
+		}
+		isTopTie := len(cList) > 1 && topVotes > 0 && votesByCand[cList[1].ID] == topVotes
+
+		// Standard competition ranking (1, 1, 3 on a two-way tie for first)
+		currentRank := 1
 		for idx, c := range cList {
 			v := votesByCand[c.ID]
+			if idx > 0 && v < votesByCand[cList[idx-1].ID] {
+				currentRank = idx + 1
+			}
 			pct := 0.0
 			if totalPosVotes > 0 {
-				pct = float64(v) * 100.0 / float64(totalPosVotes)
+				pct = math.Floor(float64(v)*10000.0/float64(totalPosVotes)+0.5) / 100.0
 			}
 			photoURL := ""
 			if st != nil && c.PhotoKey != "" {
@@ -237,15 +249,17 @@ func buildElectionResultsPositions(
 				PhotoURL:   photoURL,
 				Votes:      v,
 				Percentage: pct,
-				Rank:       idx + 1,
-				Elected:    idx == 0 && v > 0,
+				Rank:       currentRank,
+				Elected:    idx == 0 && v > 0 && !isTopTie,
+				Tied:       isTopTie && v == topVotes,
 			})
 			pdfCands = append(pdfCands, pdf.CandidateResult{
 				Name:       c.FullName,
 				Department: c.Department,
 				Votes:      v,
 				Percentage: pct,
-				Rank:       idx + 1,
+				Rank:       currentRank,
+				Tied:       isTopTie && v == topVotes,
 			})
 		}
 
@@ -256,10 +270,17 @@ func buildElectionResultsPositions(
 				posEligible++
 			}
 		}
-		absentCount := posEligible - totalPosVotes - ab
+		participated := totalPosVotes + ab
+		discrepancy := 0
+		if participated > posEligible {
+			discrepancy = participated - posEligible
+		}
+		absentCount := posEligible - participated
 		if absentCount < 0 {
 			absentCount = 0
 		}
+		reconciled := discrepancy == 0 && (totalPosVotes+ab+absentCount == posEligible)
+
 		lbOut = append(lbOut, templates.LeaderboardPosition{
 			Title:         p.Title,
 			CategoryName:  p.CategoryName,
@@ -267,6 +288,8 @@ func buildElectionResultsPositions(
 			VotesCast:     totalPosVotes,
 			Abstentions:   ab,
 			AbsentCount:   absentCount,
+			Discrepancy:   discrepancy,
+			Reconciled:    reconciled,
 			Candidates:    lbCands,
 		})
 		pdfOut = append(pdfOut, pdf.PositionResult{
@@ -275,6 +298,8 @@ func buildElectionResultsPositions(
 			EligibleCount: posEligible,
 			Abstentions:   ab,
 			AbsentCount:   absentCount,
+			Discrepancy:   discrepancy,
+			Reconciled:    reconciled,
 			TotalVotes:    totalPosVotes,
 			Candidates:    pdfCands,
 		})

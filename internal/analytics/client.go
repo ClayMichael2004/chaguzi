@@ -46,6 +46,7 @@ type ElectionAnalyticsInput struct {
 	ID             string             `json:"id"`
 	Title          string             `json:"title"`
 	Status         string             `json:"status"`
+	IsSandbox      bool               `json:"is_sandbox"`
 	CreatedAt      string             `json:"created_at,omitempty"`
 	Eligible       int                `json:"eligible"`
 	Voted          int                `json:"voted"`
@@ -75,6 +76,8 @@ type PositionInsight struct {
 	MarginVotes     int      `json:"margin_votes"`
 	MarginPct       float64  `json:"margin_pct"`
 	Competitiveness string   `json:"competitiveness"`
+	Discrepancy     int      `json:"discrepancy"`
+	Reconciled      bool     `json:"reconciled"`
 }
 
 type DemographicSummary struct {
@@ -88,11 +91,18 @@ type DemographicSummary struct {
 }
 
 type InterElectionSummary struct {
-	ElectionCount  int     `json:"election_count"`
-	AvgTurnoutPct  float64 `json:"avg_turnout_pct"`
-	BestElection   string  `json:"best_election"`
-	BestTurnoutPct float64 `json:"best_turnout_pct"`
-	LatestDeltaPP  float64 `json:"latest_delta_pp"`
+	ElectionCount      int     `json:"election_count"`
+	TotalEligible      int     `json:"total_eligible"`
+	TotalVoted         int     `json:"total_voted"`
+	TotalAbsent        int     `json:"total_absent"`
+	WeightedTurnoutPct float64 `json:"weighted_turnout_pct"`
+	AvgTurnoutPct      float64 `json:"avg_turnout_pct"`
+	BestElection       string  `json:"best_election"`
+	BestTurnoutPct     float64 `json:"best_turnout_pct"`
+	SelectedDeltaPP    float64 `json:"selected_delta_pp"`
+	HasSelectedDelta   bool    `json:"has_selected_delta"`
+	PreviousElection   string  `json:"previous_election"`
+	LatestDeltaPP      float64 `json:"latest_delta_pp"`
 }
 
 type ChartAsset struct {

@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/ClayMichael2004/chaguzi/internal/pdf"
@@ -15,6 +16,7 @@ type LeaderboardCandidate struct {
 	Percentage float64
 	Rank       int
 	Elected    bool
+	Tied       bool
 }
 
 type LeaderboardPosition struct {
@@ -24,6 +26,8 @@ type LeaderboardPosition struct {
 	VotesCast     int
 	Abstentions   int
 	AbsentCount   int
+	Discrepancy   int
+	Reconciled    bool
 	Candidates    []LeaderboardCandidate
 }
 
@@ -61,11 +65,12 @@ templ CertifiedResultsPage(
 			<div class="stat-card">
 				<div class="stat-label">Did Not Vote (Absent)</div>
 				<div class="stat-value">{ fmt.Sprintf("%d", absentTotal(manifest.EligibleCount, manifest.TurnoutCount)) }</div>
-				<div class="stat-subnote">{ turnoutStr(manifest.EligibleCount, absentTotal(manifest.EligibleCount, manifest.TurnoutCount)) } of eligible</div>
+				<div class="stat-subnote">{ complementPctStr(manifest.EligibleCount, manifest.TurnoutCount) } of eligible</div>
 			</div>
 			<div class="stat-card">
-				<div class="stat-label">Ballots Counted</div>
+				<div class="stat-label">Position Ballots Tallied</div>
 				<div class="stat-value">{ fmt.Sprintf("%d", manifest.BallotsCounted) }</div>
+				<div class="stat-subnote">Across all contested seats</div>
 			</div>
 			<div class="stat-card">
 				<div class="stat-label">Status</div>
@@ -92,6 +97,11 @@ templ CertifiedResultsPage(
 						<span class="count-pill">Voted: { fmt.Sprintf("%d", pos.VotesCast+pos.Abstentions) }</span>
 						<span class="count-pill">Abstentions: { fmt.Sprintf("%d", pos.Abstentions) }</span>
 						<span class="count-pill">Absent: { fmt.Sprintf("%d", pos.AbsentCount) }</span>
+						if pos.Reconciled {
+							<span class="badge-status COMPLETED">Reconciled</span>
+						} else {
+							<span class="badge-status FAILED">{ fmt.Sprintf("Discrepancy: %+d", pos.Discrepancy) }</span>
+						}
 					</div>
 				</div>
 				<div class="leaderboard-list" data-preview-list="6" data-preview-noun="candidates">
@@ -111,16 +121,18 @@ templ CertifiedResultsPage(
 									<strong class="leaderboard-name">{ cand.Name }</strong>
 									if cand.Elected {
 										<span class="badge-status COMPLETED">Elected</span>
+									} else if cand.Tied {
+										<span class="badge-status FAILED">Tied — Runoff Required</span>
 									}
 								</div>
 								<div class="leaderboard-dept">{ cand.Department }</div>
 								<div class="progress-track">
-									<div class="progress-fill" data-width={ fmt.Sprintf("%.1f", cand.Percentage) }></div>
+									<div class="progress-fill" data-width={ fmt.Sprintf("%.2f", cand.Percentage) }></div>
 								</div>
 							</div>
 							<div class="leaderboard-metrics">
 								<div class="leaderboard-votes">{ fmt.Sprintf("%d", cand.Votes) }</div>
-								<div class="leaderboard-pct">{ fmt.Sprintf("%.1f%%", cand.Percentage) }</div>
+								<div class="leaderboard-pct">{ fmt.Sprintf("%.2f%%", cand.Percentage) }</div>
 							</div>
 						</div>
 					}
@@ -172,9 +184,19 @@ func leaderboardRowClass(elected bool) string {
 
 func turnoutStr(eligible, issued int) string {
 	if eligible <= 0 {
-		return "0.0%"
+		return "0.00%"
 	}
-	return fmt.Sprintf("%.1f%%", float64(issued)*100.0/float64(eligible))
+	pct := math.Floor(float64(issued)*10000.0/float64(eligible)+0.5) / 100.0
+	return fmt.Sprintf("%.2f%%", pct)
+}
+
+func complementPctStr(eligible, issued int) string {
+	if eligible <= 0 {
+		return "0.00%"
+	}
+	votedPct := math.Floor(float64(issued)*10000.0/float64(eligible)+0.5) / 100.0
+	rest := math.Max(0, math.Round((100.0-votedPct)*100)/100)
+	return fmt.Sprintf("%.2f%%", rest)
 }
 
 var _ = pdf.RenderCertifiedReport
