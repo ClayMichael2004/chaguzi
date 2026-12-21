@@ -13,7 +13,7 @@ templ AdminLoginPage(meta PageMeta, orgSlug, errorMsg string) {
 					if errorMsg != "" {
 						<div class="alert-box danger">{ errorMsg }</div>
 					}
-					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } method="POST">
+					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/login") } method="POST" data-loading-text="Signing in...">
 						@CSRFField()
 						<div class="form-group">
 							<label for="email">Work Email</label>
@@ -49,7 +49,7 @@ templ AdminVerifyOTPPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) {
 					if errorMsg != "" {
 						<div class="alert-box danger">{ errorMsg }</div>
 					}
-					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/verify-otp") } method="POST">
+					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/verify-otp") } method="POST" data-loading-text="Verifying code...">
 						@CSRFField()
 						<div class="form-group">
 							<label for="otp_code">Security Code</label>
@@ -78,7 +78,7 @@ templ AdminForgotPasswordPage(meta PageMeta, orgSlug, errorMsg string) {
 					if errorMsg != "" {
 						<div class="alert-box danger">{ errorMsg }</div>
 					}
-					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/forgot-password") } method="POST">
+					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/forgot-password") } method="POST" data-loading-text="Sending reset code...">
 						@CSRFField()
 						<div class="form-group">
 							<label for="email">Email Address</label>
@@ -109,7 +109,7 @@ templ AdminResetPasswordPage(meta PageMeta, orgSlug, maskedEmail, errorMsg strin
 					if errorMsg != "" {
 						<div class="alert-box danger">{ errorMsg }</div>
 					}
-					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/reset-password") } method="POST">
+					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/reset-password") } method="POST" data-loading-text="Updating password...">
 						@CSRFField()
 						<div class="form-group">
 							<label for="reset_code">6-Digit Reset Code</label>
@@ -144,7 +144,7 @@ templ AcceptInvitePage(meta PageMeta, orgSlug, token, email, role, errorMsg stri
 					if errorMsg != "" {
 						<div class="alert-box danger">{ errorMsg }</div>
 					}
-					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/accept-invite") } method="POST">
+					<form action={ templ.SafeURL("/o/" + orgSlug + "/admin/accept-invite") } method="POST" data-loading-text="Activating account...">
 						@CSRFField()
 						<input type="hidden" name="token" value={ token }/>
 						<div class="form-group">

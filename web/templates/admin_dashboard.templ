@@ -7,9 +7,12 @@ import (
 )
 
 type ElectionSummary struct {
-	Election      domain.Election
-	EligibleCount int
-	TurnoutCount  int
+	Election        domain.Election
+	EligibleCount   int
+	TurnoutCount    int
+	CategoriesCount int
+	PositionsCount  int
+	CandidatesCount int
 }
 
 func (s ElectionSummary) TurnoutPct() string {
@@ -37,71 +40,41 @@ templ AdminDashboardPage(
 	@Layout(meta) {
 		<div class="page-header">
 			<div class="page-header-main">
-				<h2 class="page-title">Admin Control Panel</h2>
-				<p class="page-subtitle">Manage elections, ballot positions, eligible voter rolls, and certification.</p>
+				<h2 class="page-title">Election Overview</h2>
+				<p class="page-subtitle">Track readiness, voter turnout, and lifecycle transitions for { org.Name }.</p>
 			</div>
 			if adminUser.Role.CanManageElections() {
 				<div class="page-actions">
 					if active != nil && active.Election.Status == domain.StatusCertified {
-						<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results.pdf") } class="cat-pill active">Export Certified PDF</a>
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results.pdf") } class="cat-pill active" data-no-skeleton="1">Export Certified PDF</a>
 					}
 					<button type="button" class="nav-btn" data-modal-open="createElectionModal">New Election</button>
 				</div>
 			}
 		</div>
 
-		<!-- Profile & Election Switcher (12-Column Row) -->
-		<div class="grid-12">
-			<div class={ profileColClass(len(elections) > 0) }>
-				<div class="profile-strip">
-					<div class="profile-identity">
-						if avatarURL != "" {
-							<img src={ avatarURL } alt={ adminUser.FullName } class="avatar-md"/>
-						} else {
-							<div class="avatar-md avatar-fallback">{ initials(adminUser.FullName) }</div>
-						}
-						<div>
-							<div class="profile-name-row">
-								<h3 class="profile-name">{ adminUser.FullName }</h3>
-								<span class="badge-status COMPLETED">{ string(adminUser.Role) }</span>
-							</div>
-							<p class="profile-meta">
-								{ adminUser.Email } · Domain: <strong>
-									if org.AllowedEmailDomain != "" {
-										{ org.AllowedEmailDomain }
-									} else {
-										Any (Roll Verified)
-									}
-								</strong>
-							</p>
-						</div>
+		if len(elections) > 1 {
+			<div class="card-panel card-panel-compact">
+				<div class="panel-header panel-header-tight">
+					<div>
+						<h3 class="panel-title">Organization Elections</h3>
+						<p class="panel-subtitle">Switch between active, draft, or archived elections.</p>
 					</div>
-					<button type="button" class="cat-pill" data-modal-open="editProfileModal">Edit Profile</button>
+					<span class="count-pill">{ fmt.Sprintf("%d", len(elections)) }</span>
+				</div>
+				<div class="category-pills" data-preview-list="5" data-preview-noun="elections">
+					for _, item := range elections {
+						<a
+							href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + item.Election.ID.String()) }
+							class={ electionPillClass(active != nil && active.Election.ID == item.Election.ID) }
+							data-preview-item="1"
+						>
+							{ item.Election.Title } ({ string(item.Election.Status) })
+						</a>
+					}
 				</div>
 			</div>
-
-			if len(elections) > 0 {
-				<div class="card-panel card-panel-compact col-span-7">
-					<div class="panel-header panel-header-tight">
-						<div>
-							<h3 class="panel-title">Organization Elections</h3>
-							<p class="panel-subtitle">Select an election to configure or oversee.</p>
-						</div>
-						<span class="count-pill">{ fmt.Sprintf("%d", len(elections)) }</span>
-					</div>
-					<div class="category-pills">
-						for _, item := range elections {
-							<a
-								href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + item.Election.ID.String()) }
-								class={ electionPillClass(active != nil && active.Election.ID == item.Election.ID) }
-							>
-								{ item.Election.Title } ({ string(item.Election.Status) })
-							</a>
-						}
-					</div>
-				</div>
-			}
-		</div>
+		}
 
 		if active != nil {
 			<!-- 4-Card KPI Row (Zero Live Vote Counts) -->
@@ -140,7 +113,7 @@ templ AdminDashboardPage(
 							<h3 class="panel-title">{ active.Election.Title }</h3>
 							<div class="portal-link-row">
 								<span class="muted-text">Org Voter Hub:</span>
-								<a href={ templ.SafeURL("/o/" + org.Slug) } class="text-link">
+								<a href={ templ.SafeURL("/o/" + org.Slug) } class="text-link" target="_blank" rel="noopener noreferrer">
 									<code class="mono-inline">/o/{ org.Slug }</code>
 								</a>
 								<button
@@ -154,7 +127,7 @@ templ AdminDashboardPage(
 							</div>
 							<div class="portal-link-row">
 								<span class="muted-text">Direct Ballot Link:</span>
-								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug) } class="text-link">
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug) } class="text-link" target="_blank" rel="noopener noreferrer">
 									<code class="mono-inline">/o/{ org.Slug }/e/{ active.Election.Slug }</code>
 								</a>
 								<button
@@ -177,32 +150,96 @@ templ AdminDashboardPage(
 						<span class={ lifecycleStepClass(active.Election.Status, domain.StatusCertified) }>5. Certified</span>
 					</div>
 
+					<p class="lifecycle-guidance">{ lifecycleGuidanceText(active.Election.Status) }</p>
+
+					if active.Election.Status == domain.StatusDraft {
+						<div class="readiness-list" aria-label="Draft Readiness Checklist">
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/builder") } class={ readinessItemClass(active.CategoriesCount > 0 && active.PositionsCount > 0) }>
+								<div>
+									<strong>1. Categories & Positions</strong>
+									<span>{ fmt.Sprintf("%d categories, %d positions", active.CategoriesCount, active.PositionsCount) }</span>
+								</div>
+								<span class="readiness-state">{ readinessLabel(active.CategoriesCount > 0 && active.PositionsCount > 0) }</span>
+							</a>
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/candidates") } class={ readinessItemClass(active.CandidatesCount > 0) }>
+								<div>
+									<strong>2. Candidates</strong>
+									<span>{ fmt.Sprintf("%d registered", active.CandidatesCount) }</span>
+								</div>
+								<span class="readiness-state">{ readinessLabel(active.CandidatesCount > 0) }</span>
+							</a>
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/voters") } class={ readinessItemClass(active.EligibleCount > 0 || active.Election.EligibilityMode == domain.EligibilityDomainOnly) }>
+								<div>
+									<strong>3. Voter Roll</strong>
+									if active.Election.EligibilityMode == domain.EligibilityDomainOnly {
+										<span>Domain-only mode enabled</span>
+									} else {
+										<span>{ fmt.Sprintf("%d eligible voters", active.EligibleCount) }</span>
+									}
+								</div>
+								<span class="readiness-state">{ readinessLabel(active.EligibleCount > 0 || active.Election.EligibilityMode == domain.EligibilityDomainOnly) }</span>
+							</a>
+						</div>
+					}
+
 					<div class="page-actions">
 						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/builder") } class="cat-pill active">
 							if active.Election.Status == domain.StatusDraft {
-								Configure Ballot & Roll
+								Configure Ballot
 							} else {
-								View Locked Ballot & Roll
+								View Locked Ballot
 							}
 						</a>
 						if adminUser.Role.CanManageElections() {
 							if active.Election.Status == domain.StatusDraft {
-								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/lock") } method="POST" data-confirm-title="Lock Election" data-confirm-message="Locking freezes categories, positions, candidates, and the voter roll and generates cryptographic keys. This cannot be undone.">
+								<form
+									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/lock") }
+									method="POST"
+									data-confirm-title="Lock Election & Generate Keys"
+									data-confirm-message="Locking freezes categories, positions, candidates, and the voter roll and generates cryptographic keys. This cannot be undone."
+									data-confirm-tone="neutral"
+									data-confirm-label="Lock & Generate Keys"
+									data-loading-text="Generating RSA-2048 keys..."
+								>
 									@CSRFField()
 									<button type="submit" class="btn-primary btn-inline">Lock & Generate Keys</button>
 								</form>
 							} else if active.Election.Status == domain.StatusLocked {
-								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/open") } method="POST" data-confirm-title="Open Polls" data-confirm-message="Open voting now for eligible voters?">
+								<form
+									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/open") }
+									method="POST"
+									data-confirm-title="Open Polls"
+									data-confirm-message="Open voting now? Eligible voters will immediately be able to request OTP codes and cast ballots."
+									data-confirm-tone="accent"
+									data-confirm-label="Open Polls Now"
+									data-loading-text="Opening polls..."
+								>
 									@CSRFField()
 									<button type="submit" class="btn-primary btn-accent btn-inline">Open Polls</button>
 								</form>
 							} else if active.Election.Status == domain.StatusOpen {
-								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/close") } method="POST" data-confirm-title="Close Polls" data-confirm-message="Closing polls immediately destroys blind-signing keys so no further ballots can ever be minted.">
+								<form
+									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/close") }
+									method="POST"
+									data-confirm-title="Close Polls Permanently"
+									data-confirm-message="Closing polls immediately destroys blind-signing private keys so no further ballots can ever be minted. This cannot be reversed."
+									data-confirm-tone="danger"
+									data-confirm-label="Close Polls Permanently"
+									data-loading-text="Closing polls & wiping keys..."
+								>
 									@CSRFField()
 									<button type="submit" class="btn-primary btn-danger btn-inline">Close Polls</button>
 								</form>
 							} else if active.Election.Status == domain.StatusClosed {
-								<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/certify") } method="POST" data-confirm-title="Certify Results" data-confirm-message="Decrypt sealed ballots, compute shuffled tallies, and publish official certified results?">
+								<form
+									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/certify") }
+									method="POST"
+									data-confirm-title="Decrypt & Certify Results"
+									data-confirm-message="Decrypt all sealed ballots, compute shuffled tallies, and publish official certified results?"
+									data-confirm-tone="accent"
+									data-confirm-label="Decrypt & Certify"
+									data-loading-text="Decrypting & tallying ballots..."
+								>
 									@CSRFField()
 									<button type="submit" class="btn-primary btn-accent btn-inline">Decrypt & Certify</button>
 								</form>
@@ -228,7 +265,7 @@ templ AdminDashboardPage(
 							<h3 class="panel-title">Election & Privacy Settings</h3>
 							<p class="panel-subtitle">
 								if active.Election.Status == domain.StatusDraft {
-									Read-only view. Unlock via Edit Settings while in DRAFT.
+									Read-only view. Update via Edit Settings while in DRAFT.
 								} else {
 									Settings are permanently locked for election integrity.
 								}
@@ -250,6 +287,16 @@ templ AdminDashboardPage(
 						<div>
 							<span class="readonly-label">Organization</span>
 							<div class="readonly-val">{ org.Name }</div>
+						</div>
+						<div>
+							<span class="readonly-label">Email Domain</span>
+							<div class="readonly-val">
+								if org.AllowedEmailDomain != "" {
+									{ org.AllowedEmailDomain }
+								} else {
+									Any (Roll Verified)
+								}
+							</div>
 						</div>
 						<div>
 							<span class="readonly-label">Election Slug</span>
@@ -282,7 +329,7 @@ templ AdminDashboardPage(
 						@CloseIcon()
 					</button>
 				</div>
-				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/profile") } method="POST" enctype="multipart/form-data">
+				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/profile") } method="POST" enctype="multipart/form-data" data-loading-text="Saving profile...">
 					@CSRFField()
 					<div class="modal-body">
 						<div class="form-group">
@@ -298,8 +345,9 @@ templ AdminDashboardPage(
 							<input type="password" id="prof_pw" name="password" placeholder="Leave blank to keep current" minlength="8" class="form-control"/>
 						</div>
 						<div class="form-group">
-							<label for="prof_avatar">Avatar Photo</label>
-							<input type="file" id="prof_avatar" name="avatar" accept="image/jpeg,image/png" class="form-control"/>
+							<label for="prof_avatar">Avatar Photo (JPEG/PNG, max 4MB)</label>
+							<input type="file" id="prof_avatar" name="avatar" accept="image/jpeg,image/png" class="form-control" data-image-preview="profileAvatarPreview"/>
+							<div id="profileAvatarPreview" class="upload-preview-box hidden" aria-live="polite"></div>
 						</div>
 					</div>
 					<div class="modal-footer">
@@ -323,7 +371,7 @@ templ AdminDashboardPage(
 							@CloseIcon()
 						</button>
 					</div>
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections") } method="POST">
+					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections") } method="POST" data-loading-text="Creating election...">
 						@CSRFField()
 						<div class="modal-body">
 							<div class="form-row-2">
@@ -376,7 +424,7 @@ templ AdminDashboardPage(
 								@CloseIcon()
 							</button>
 						</div>
-						<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/settings") } method="POST">
+						<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/settings") } method="POST" data-loading-text="Saving settings...">
 							@CSRFField()
 							<div class="modal-body">
 								<div class="form-group">
@@ -430,7 +478,7 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 						<p class="panel-subtitle">Send a role-scoped onboarding link.</p>
 					</div>
 				</div>
-				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/team/invite") } method="POST">
+				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/team/invite") } method="POST" data-loading-text="Generating invite link...">
 					@CSRFField()
 					<div class="form-group">
 						<label for="inv_email">Email Address</label>
@@ -489,7 +537,16 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 									<td><span class="badge-status COMPLETED">{ string(m.Role) }</span></td>
 									<td>
 										if m.ID != currentAdmin.ID {
-											<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/team/" + m.ID.String() + "/role") } method="POST" class="inline-role-form">
+											<form
+												action={ templ.SafeURL("/o/" + org.Slug + "/admin/team/" + m.ID.String() + "/role") }
+												method="POST"
+												class="inline-role-form"
+												data-confirm-title="Update Member Role"
+												data-confirm-message={ "Change access level for " + m.FullName + "?" }
+												data-confirm-tone="neutral"
+												data-confirm-label="Update Role"
+												data-loading-text="Updating..."
+											>
 												@CSRFField()
 												<select name="role" class="form-control form-control-sm" aria-label={ "Role for " + m.FullName }>
 													<option value="owner" selected?={ m.Role == domain.RoleOwner }>owner</option>
@@ -513,11 +570,35 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 	}
 }
 
-func profileColClass(hasElections bool) string {
-	if hasElections {
-		return "card-panel card-panel-compact col-span-5"
+func lifecycleGuidanceText(status domain.ElectionStatus) string {
+	switch status {
+	case domain.StatusDraft:
+		return "Draft stage: complete categories, candidates, and voter roll below, then lock to freeze the ballot and generate keys."
+	case domain.StatusLocked:
+		return "Locked stage: ballot and voter roll are frozen with a SHA-256 commitment. Open polls when voting begins."
+	case domain.StatusOpen:
+		return "Open stage: eligible voters can verify with OTP and cast anonymous ballots. Live vote counts remain sealed."
+	case domain.StatusClosed:
+		return "Closed stage: blind-signing keys are destroyed. Run Decrypt & Certify to compute and publish official results."
+	case domain.StatusCertified:
+		return "Certified stage: official results and PDF report are published. Voter PII will purge after the retention window."
+	default:
+		return "Archived stage: historical certified record is preserved read-only."
 	}
-	return "card-panel card-panel-compact col-span-12"
+}
+
+func readinessItemClass(ready bool) string {
+	if ready {
+		return "readiness-item is-ready"
+	}
+	return "readiness-item"
+}
+
+func readinessLabel(ready bool) string {
+	if ready {
+		return "Ready"
+	}
+	return "Needed"
 }
 
 func lifecycleStepClass(current, step domain.ElectionStatus) string {

@@ -22,7 +22,15 @@ templ AdminAuditPage(
 			</div>
 			if adminUser.Role.CanManageElections() {
 				<div class="page-actions">
-					<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/purge-pii") } method="POST" data-confirm-title="Run Retention Sweep" data-confirm-message="Erase plain emails and names for certified elections past their retention window?">
+					<form
+						action={ templ.SafeURL("/o/" + org.Slug + "/admin/purge-pii") }
+						method="POST"
+						data-confirm-title="Run PII Retention Sweep"
+						data-confirm-message="Erase plain emails and full names for all certified elections past their retention window? This cannot be undone."
+						data-confirm-tone="danger"
+						data-confirm-label="Run Retention Sweep"
+						data-loading-text="Sweeping expired PII..."
+					>
 						@CSRFField()
 						<button type="submit" class="btn-primary btn-secondary btn-inline">Run PII Retention Sweep</button>
 					</form>
@@ -52,22 +60,21 @@ templ AdminAuditPage(
 				<div>
 					<div class="panel-title-row">
 						<h3 class="panel-title">Audit Chain Ledger</h3>
-						<span class="count-pill">{ fmt.Sprintf("%d shown", len(logs)) }</span>
+						<span class="count-pill">{ fmt.Sprintf("%d loaded", len(logs)) }</span>
 					</div>
-					<p class="panel-subtitle">Chronological entries protected against updates or deletions.</p>
+					<p class="panel-subtitle">Chronological entries protected against updates or deletions. Click Inspect to read full JSON details.</p>
 				</div>
-				<div class="search-wrap table-filter-wrap">
-					<span class="search-icon" aria-hidden="true">
-						<svg width="15" height="15" viewBox="0 0 16 16" fill="none">
-							<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
-							<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
-						</svg>
-					</span>
-					<input type="text" class="form-control search-input" placeholder="Filter action, role, or details..." aria-label="Filter audit events" data-table-filter="auditTable"/>
-				</div>
+				if len(logs) > 0 {
+					<div class="search-wrap table-filter-wrap">
+						<span class="search-icon" aria-hidden="true">
+							@SearchIcon()
+						</span>
+						<input type="text" class="form-control search-input" placeholder="Filter action, role, or details..." aria-label="Filter audit events" data-table-filter="auditTable"/>
+					</div>
+				}
 			</div>
 			<div class="table-responsive">
-				<table class="table-custom" id="auditTable">
+				<table class="table-custom" id="auditTable" data-preview-limit="15" data-preview-step="25" data-preview-noun="events">
 					<thead>
 						<tr>
 							<th>#</th>
@@ -84,7 +91,22 @@ templ AdminAuditPage(
 								<td class="table-num">{ fmt.Sprintf("%d", entry.ID) }</td>
 								<td><strong>{ entry.Action }</strong></td>
 								<td><span class="badge-status SANDBOX">{ entry.ActorRole }</span></td>
-								<td><code class="code-details">{ entry.Details }</code></td>
+								<td>
+									<div class="audit-details-cell">
+										<code class="code-details">{ entry.Details }</code>
+										<button
+											type="button"
+											class="btn-sm-edit"
+											data-detail-open="1"
+											data-detail-title={ entry.Action }
+											data-detail-subtitle={ fmt.Sprintf("Event #%d · %s · %s UTC", entry.ID, entry.ActorRole, entry.CreatedAt.UTC().Format("2006-01-02 15:04:05")) }
+											data-detail-json={ entry.Details }
+											data-detail-hash={ entry.EntryHash }
+										>
+											Inspect
+										</button>
+									</div>
+								</td>
 								<td><code class="mono-inline">{ shortHash(entry.EntryHash) }</code></td>
 								<td class="table-time">{ entry.CreatedAt.UTC().Format("2006-01-02 15:04:05") }</td>
 							</tr>

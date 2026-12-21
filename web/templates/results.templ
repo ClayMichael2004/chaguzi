@@ -38,8 +38,8 @@ templ CertifiedResultsPage(
 				<p class="page-subtitle">{ org.Name } — { el.Title }</p>
 			</div>
 			<div class="page-actions">
-				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/turnout.csv") } class="cat-pill">Turnout CSV</a>
-				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="nav-btn">Export Certified PDF</a>
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/turnout.csv") } class="cat-pill" data-no-skeleton="1">Turnout CSV</a>
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="nav-btn" data-no-skeleton="1">Export Certified PDF</a>
 			</div>
 		</div>
 
@@ -92,12 +92,15 @@ templ CertifiedResultsPage(
 					</div>
 					<span class="count-pill">Abstentions: { fmt.Sprintf("%d", pos.Abstentions) }</span>
 				</div>
-				<div class="leaderboard-list">
+				<div class="leaderboard-list" data-preview-list="6" data-preview-noun="candidates">
 					for _, cand := range pos.Candidates {
-						<div class={ leaderboardRowClass(cand.Elected) }>
+						<div class={ leaderboardRowClass(cand.Elected) } data-preview-item="1">
 							<div class="leaderboard-rank">{ fmt.Sprintf("%d", cand.Rank) }</div>
 							if cand.PhotoURL != "" {
-								<img src={ cand.PhotoURL } alt={ cand.Name } class="avatar-lg"/>
+								<div class="avatar-lg media-skeleton">
+									<img src={ cand.PhotoURL } alt={ cand.Name } class="avatar-lg"/>
+									<div class="avatar-lg avatar-fallback hidden">{ initials(cand.Name) }</div>
+								</div>
 							} else {
 								<div class="avatar-lg avatar-fallback">{ initials(cand.Name) }</div>
 							}

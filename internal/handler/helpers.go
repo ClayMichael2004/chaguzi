@@ -99,6 +99,55 @@ func buildOrgPageMeta(w http.ResponseWriter, r *http.Request, tenant domain.Tena
 	}
 }
 
+func buildAdminSidebar(
+	tenant domain.Tenant,
+	adminUser domain.OrgUser,
+	st storage.ObjectStore,
+	activeSection string,
+	elections []domain.Election,
+	active *domain.Election,
+	hasProfileModal bool,
+) *templates.AdminSidebar {
+	logoURL := ""
+	avatarURL := ""
+	if st != nil {
+		if tenant.LogoKey != "" {
+			logoURL = st.PublicURL(tenant.LogoKey)
+		}
+		if adminUser.AvatarKey != "" {
+			avatarURL = st.PublicURL(adminUser.AvatarKey)
+		}
+	}
+	sb := &templates.AdminSidebar{
+		OrgSlug:         tenant.Slug,
+		OrgName:         tenant.Name,
+		OrgLogoURL:      logoURL,
+		ActiveSection:   activeSection,
+		Role:            adminUser.Role,
+		AdminName:       adminUser.FullName,
+		AdminEmail:      adminUser.Email,
+		AvatarURL:       avatarURL,
+		HasProfileModal: hasProfileModal,
+	}
+	if active != nil {
+		sb.ActiveElection = &templates.SidebarElection{
+			ID:     active.ID.String(),
+			Title:  active.Title,
+			Slug:   active.Slug,
+			Status: active.Status,
+		}
+	}
+	for _, el := range elections {
+		sb.Elections = append(sb.Elections, templates.SidebarElection{
+			ID:     el.ID.String(),
+			Title:  el.Title,
+			Slug:   el.Slug,
+			Status: el.Status,
+		})
+	}
+	return sb
+}
+
 func adminNavLinks(orgSlug, active string, role domain.OrgRole) []templates.NavLink {
 	links := []templates.NavLink{
 		{Label: "Dashboard", Href: "/o/" + orgSlug + "/admin", Active: active == "dashboard"},

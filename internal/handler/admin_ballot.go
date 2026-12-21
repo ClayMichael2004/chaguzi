@@ -73,35 +73,92 @@ func NewAdminBallotHandler(
 	}
 }
 
-func (h *AdminBallotHandler) BuilderPage(w http.ResponseWriter, r *http.Request) {
+func (h *AdminBallotHandler) loadElectionContext(w http.ResponseWriter, r *http.Request) (domain.Tenant, domain.OrgUser, domain.Election, []domain.Election, bool) {
 	tenant, ok := mustTenant(w, r)
 	if !ok {
-		return
+		return domain.Tenant{}, domain.OrgUser{}, domain.Election{}, nil, false
 	}
 	adminUser, ok := middleware.CurrentAdmin(r.Context())
 	if !ok {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
+		return domain.Tenant{}, domain.OrgUser{}, domain.Election{}, nil, false
 	}
 	elID, err := uuid.Parse(r.PathValue("electionID"))
 	if err != nil {
 		http.NotFound(w, r)
-		return
+		return domain.Tenant{}, domain.OrgUser{}, domain.Election{}, nil, false
 	}
 	el, err := h.elections.GetElectionByID(r.Context(), tenant.ID, elID)
 	if err != nil {
 		http.NotFound(w, r)
+		return domain.Tenant{}, domain.OrgUser{}, domain.Election{}, nil, false
+	}
+	allEls, _ := h.elections.ListElections(r.Context(), tenant.ID)
+	return tenant, adminUser, el, allEls, true
+}
+
+func (h *AdminBallotHandler) BuilderPage(w http.ResponseWriter, r *http.Request) {
+	tenant, adminUser, el, allEls, ok := h.loadElectionContext(w, r)
+	if !ok {
 		return
 	}
+	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
+	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
 
-	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, elID)
-	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, elID)
-	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, elID)
-	voters, _ := h.voters.ListVoters(r.Context(), tenant.ID, elID, 200)
-	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, elID)
+	counts := templates.SetupCounts{
+		Categories: len(cats),
+		Positions:  len(pos),
+		Candidates: len(cands),
+		Voters:     eligCount,
+	}
+	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, el.Title+" — Categories & Posts", adminNavLinks(tenant.Slug, "dashboard", adminUser.Role))
+	meta.Sidebar = buildAdminSidebar(tenant, adminUser, h.storage, "builder", allEls, &el, false)
+	render(w, r, http.StatusOK, templates.AdminBuilderPage(meta, tenant, adminUser, el, cats, pos, counts))
+}
 
-	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, el.Title+" — Ballot Builder", adminNavLinks(tenant.Slug, "dashboard", adminUser.Role))
-	render(w, r, http.StatusOK, templates.AdminBuilderPage(meta, tenant, adminUser, el, cats, pos, cands, voters, eligCount, h.storage))
+func (h *AdminBallotHandler) CandidatesPage(w http.ResponseWriter, r *http.Request) {
+	tenant, adminUser, el, allEls, ok := h.loadElectionContext(w, r)
+	if !ok {
+		return
+	}
+	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
+	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+
+	counts := templates.SetupCounts{
+		Categories: len(cats),
+		Positions:  len(pos),
+		Candidates: len(cands),
+		Voters:     eligCount,
+	}
+	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, el.Title+" — Candidates", adminNavLinks(tenant.Slug, "dashboard", adminUser.Role))
+	meta.Sidebar = buildAdminSidebar(tenant, adminUser, h.storage, "candidates", allEls, &el, false)
+	render(w, r, http.StatusOK, templates.AdminCandidatesPage(meta, tenant, adminUser, el, pos, cands, counts, h.storage))
+}
+
+func (h *AdminBallotHandler) VotersPage(w http.ResponseWriter, r *http.Request) {
+	tenant, adminUser, el, allEls, ok := h.loadElectionContext(w, r)
+	if !ok {
+		return
+	}
+	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
+	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	voters, _ := h.voters.ListVoters(r.Context(), tenant.ID, el.ID, 500)
+	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+
+	counts := templates.SetupCounts{
+		Categories: len(cats),
+		Positions:  len(pos),
+		Candidates: len(cands),
+		Voters:     eligCount,
+	}
+	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, el.Title+" — Voter Roll", adminNavLinks(tenant.Slug, "dashboard", adminUser.Role))
+	meta.Sidebar = buildAdminSidebar(tenant, adminUser, h.storage, "voters", allEls, &el, false)
+	render(w, r, http.StatusOK, templates.AdminVotersPage(meta, tenant, adminUser, el, voters, counts))
 }
 
 func (h *AdminBallotHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
@@ -227,15 +284,16 @@ func (h *AdminBallotHandler) CreateCandidate(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	candURL := "/o/" + tenant.Slug + "/admin/elections/" + elID.String() + "/candidates"
 	if err := r.ParseMultipartForm(media.MaxUploadBytes + (1 << 20)); err != nil {
 		setFlash(w, "danger", "Failed to parse candidate upload.", h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, candURL, http.StatusSeeOther)
 		return
 	}
 	posID, err := uuid.Parse(r.FormValue("position_id"))
 	if err != nil {
 		setFlash(w, "danger", "Select a position.", h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, candURL, http.StatusSeeOther)
 		return
 	}
 	fullName := strings.TrimSpace(r.FormValue("full_name"))
@@ -251,13 +309,13 @@ func (h *AdminBallotHandler) CreateCandidate(w http.ResponseWriter, r *http.Requ
 			sanitized, ct, err := media.SanitizeImage(raw)
 			if err != nil {
 				setFlash(w, "danger", "Photo rejected: "+err.Error(), h.cfg.CookieSecure)
-				http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+				http.Redirect(w, r, candURL, http.StatusSeeOther)
 				return
 			}
 			key := "tenants/" + tenant.ID.String() + "/elections/" + elID.String() + "/candidates/" + uuid.NewString() + ".jpg"
 			if err := h.storage.Put(r.Context(), key, sanitized, ct); err != nil {
 				setFlash(w, "danger", "Unable to store candidate photo.", h.cfg.CookieSecure)
-				http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+				http.Redirect(w, r, candURL, http.StatusSeeOther)
 				return
 			}
 			photoKey = key
@@ -270,7 +328,7 @@ func (h *AdminBallotHandler) CreateCandidate(w http.ResponseWriter, r *http.Requ
 		h.logAudit(r.Context(), tenant.ID, elID, adminUser, "CANDIDATE_ADDED", map[string]any{"name": fullName})
 		setFlash(w, "success", "Candidate added.", h.cfg.CookieSecure)
 	}
-	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+	http.Redirect(w, r, candURL, http.StatusSeeOther)
 }
 
 func (h *AdminBallotHandler) DeleteCandidate(w http.ResponseWriter, r *http.Request) {
@@ -289,7 +347,7 @@ func (h *AdminBallotHandler) DeleteCandidate(w http.ResponseWriter, r *http.Requ
 		h.logAudit(r.Context(), tenant.ID, elID, adminUser, "CANDIDATE_REMOVED", map[string]any{"candidate_id": candID.String()})
 		setFlash(w, "info", "Candidate removed.", h.cfg.CookieSecure)
 	}
-	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/candidates", http.StatusSeeOther)
 }
 
 func (h *AdminBallotHandler) requireDraftAction(w http.ResponseWriter, r *http.Request) (domain.Tenant, uuid.UUID, domain.OrgUser, bool) {

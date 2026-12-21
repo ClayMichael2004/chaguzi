@@ -35,7 +35,7 @@ templ VoterPortalPage(
 					}
 				</div>
 				<div class="hero-verify-meta">
-					Verification: <strong class="hero-verify-accent">Email OTP</strong>
+					Verification: <strong class="hero-verify-accent">Email / SMS OTP</strong>
 				</div>
 			</div>
 			<div>
@@ -44,7 +44,7 @@ templ VoterPortalPage(
 					<p class="hero-desc">{ el.Description }</p>
 				} else {
 					<p class="hero-desc">
-						Verify your institutional email with a one-time code to open your personalized ballot. All ballots are blind-signed and encrypted until polls close.
+						Verify your institutional email with a one-time security code to open your personalized ballot. All ballots are blind-signed and encrypted until polls close.
 					</p>
 				}
 			</div>
@@ -55,7 +55,7 @@ templ VoterPortalPage(
 				</div>
 				<div>
 					<div class="metric-lbl">Verification Method</div>
-					<div class="metric-val">6-Digit Email Code</div>
+					<div class="metric-val">6-Digit Security Code</div>
 				</div>
 				<div>
 					<div class="metric-lbl">Privacy Guarantee</div>
@@ -79,15 +79,15 @@ templ VoterPortalPage(
 						<div class="step-item">
 							<div class="step-num">2</div>
 							<div>
-								<span class="step-title">Verify 6-Digit Code</span>
-								<span class="step-sub">Enter the one-time security code sent to your email or phone.</span>
+								<span class="step-title">Verify 6-Digit Security Code</span>
+								<span class="step-sub">Enter the one-time code sent to your email (and phone if provided).</span>
 							</div>
 						</div>
 						<div class="step-item">
 							<div class="step-num">3</div>
 							<div>
 								<span class="step-title">Cast Anonymous Ballot</span>
-								<span class="step-sub">Make your selections and submit to the sealed ballot box.</span>
+								<span class="step-sub">Make your selections, review them, and seal them into the ballot vault.</span>
 							</div>
 						</div>
 					</div>
@@ -107,7 +107,7 @@ templ VoterPortalPage(
 								<h3 class="auth-title">Verify Voter Eligibility</h3>
 								<p class="auth-subtitle">Enter your full name and email. Add a phone number to also receive the code by SMS.</p>
 							</div>
-							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/request-otp") } method="POST">
+							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/request-otp") } method="POST" data-loading-text="Sending verification code...">
 								@CSRFField()
 								<div class="form-group">
 									<label for="voter_full_name">Full Name</label>
@@ -130,7 +130,10 @@ templ VoterPortalPage(
 								<h3 class="auth-title">Enter Verification Code</h3>
 								<p class="auth-subtitle">If your details match an eligible voter who has not voted, a 6-digit code was sent to your email (and phone if provided).</p>
 							</div>
-							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/verify-otp") } method="POST">
+							<div class="otp-timer" data-countdown-seconds="600" aria-live="polite">
+								Code expires in <strong>10:00</strong>
+							</div>
+							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/verify-otp") } method="POST" data-loading-text="Verifying code...">
 								@CSRFField()
 								<div class="form-group">
 									<label for="voter_otp">6-Digit Code</label>
@@ -139,7 +142,7 @@ templ VoterPortalPage(
 								<button type="submit" class="btn-primary btn-accent">Open My Ballot</button>
 							</form>
 							<div class="auth-footer">
-								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="text-link">Use a different email</a>
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="text-link">Use different details or resend</a>
 							</div>
 						}
 					</div>
@@ -156,67 +159,79 @@ templ VoterPortalPage(
 			</div>
 		}
 
-		<!-- Category Filter Pills & Candidate Search -->
-		<div class="filter-toolbar">
-			<div class="category-pills">
-				<button type="button" class="cat-pill active" data-filter-cat="all">All Positions</button>
-				for _, p := range positions {
-					<button type="button" class="cat-pill" data-filter-cat={ slugify(p.Position.Title) }>{ p.Position.Title }</button>
-				}
-			</div>
-			<div class="search-wrap">
-				<span class="search-icon" aria-hidden="true">
-					<svg width="15" height="15" viewBox="0 0 16 16" fill="none">
-						<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
-						<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
-					</svg>
-				</span>
-				<input type="text" id="candidateSearchInput" placeholder="Search candidate name..." aria-label="Search candidate name" class="form-control search-input"/>
-			</div>
-		</div>
-
-		<div id="candidateSearchEmpty" class="card-panel empty-state hidden">
-			<h3 class="empty-state-title">No Matching Candidates</h3>
-			<p class="empty-state-desc">No candidates match your current search or position filter.</p>
-		</div>
-
-		<!-- Public Candidate Browser (Zero Live Vote Counts) -->
-		for _, p := range positions {
-			<div class="category-section" data-cat-slug={ slugify(p.Position.Title) }>
-				<div class="section-header">
-					<div class="section-header-title">
-						<span>{ p.Position.Title }</span>
-						<span class="hero-tag">{ p.Position.CategoryName }</span>
-						for _, tag := range p.Position.RequiredTags {
-							<span class="badge-tag">{ tag }</span>
-						}
-					</div>
-					<span class="section-meta">{ fmt.Sprintf("%d Candidates", len(p.Candidates)) }</span>
-				</div>
-				if p.Position.Description != "" {
-					<p class="section-desc">{ p.Position.Description }</p>
-				}
-				<div class="candidates-grid">
-					for _, cand := range p.Candidates {
-						<div class="candidate-card cand-item-card" data-name={ strings.ToLower(cand.FullName) } data-position={ strings.ToLower(p.Position.Title) }>
-							<div class="candidate-photo-container">
-								if cand.PhotoKey != "" && objStore != nil {
-									<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo"/>
-								} else {
-									<div class="candidate-photo-placeholder">{ initials(cand.FullName) }</div>
-								}
-							</div>
-							<div class="candidate-body">
-								<h3 class="candidate-name">{ cand.FullName }</h3>
-								<div class="candidate-dept">{ cand.Department }</div>
-								if cand.Motto != "" {
-									<p class="candidate-motto">"{ cand.Motto }"</p>
-								}
-							</div>
-						</div>
+		if len(positions) > 0 {
+			<!-- Category Filter Pills & Candidate Search -->
+			<div class="filter-toolbar">
+				<div class="category-pills">
+					<button type="button" class="cat-pill active" data-filter-cat="all">All Positions</button>
+					for _, p := range positions {
+						<button type="button" class="cat-pill" data-filter-cat={ slugify(p.Position.Title) }>{ p.Position.Title }</button>
 					}
 				</div>
+				<div class="search-wrap">
+					<span class="search-icon" aria-hidden="true">
+						@SearchIcon()
+					</span>
+					<input type="text" id="candidateSearchInput" placeholder="Search candidate name..." aria-label="Search candidate name" class="form-control search-input"/>
+				</div>
 			</div>
+
+			<div id="candidateSearchEmpty" class="card-panel empty-state hidden">
+				<h3 class="empty-state-title">No Matching Candidates</h3>
+				<p class="empty-state-desc">No candidates match your current search or position filter.</p>
+			</div>
+
+			<!-- Public Candidate Browser (Zero Live Vote Counts) -->
+			for _, p := range positions {
+				<div class="category-section" data-cat-slug={ slugify(p.Position.Title) }>
+					<div class="section-header">
+						<div class="section-header-title">
+							<span>{ p.Position.Title }</span>
+							<span class="hero-tag">{ p.Position.CategoryName }</span>
+							for _, tag := range p.Position.RequiredTags {
+								<span class="badge-tag">{ tag }</span>
+							}
+						</div>
+						<span class="section-meta">{ fmt.Sprintf("%d Candidates", len(p.Candidates)) }</span>
+					</div>
+					if p.Position.Description != "" {
+						<p class="section-desc">{ p.Position.Description }</p>
+					}
+					<div class="candidates-grid" data-preview-list="8" data-preview-noun="candidates">
+						for _, cand := range p.Candidates {
+							<div class="candidate-card cand-item-card" data-preview-item="1" data-name={ strings.ToLower(cand.FullName) } data-position={ strings.ToLower(p.Position.Title) }>
+								<div class="candidate-photo-container media-skeleton">
+									if cand.PhotoKey != "" && objStore != nil {
+										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo"/>
+										<div class="candidate-photo-placeholder hidden">{ initials(cand.FullName) }</div>
+									} else {
+										<div class="candidate-photo-placeholder">{ initials(cand.FullName) }</div>
+									}
+								</div>
+								<div class="candidate-body">
+									<h3 class="candidate-name">{ cand.FullName }</h3>
+									<div class="candidate-dept">{ cand.Department }</div>
+									if cand.Motto != "" {
+										<p class="candidate-motto text-clamp-2">"{ cand.Motto }"</p>
+										if len(cand.Motto) > 95 {
+											<button
+												type="button"
+												class="btn-see-more"
+												data-detail-open="1"
+												data-detail-title={ cand.FullName }
+												data-detail-subtitle={ p.Position.Title }
+												data-detail-text={ cand.Motto }
+											>
+												Read more
+											</button>
+										}
+									}
+								</div>
+							</div>
+						}
+					</div>
+				</div>
+			}
 		}
 	}
 }

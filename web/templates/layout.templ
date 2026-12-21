@@ -3,6 +3,7 @@ package templates
 import (
 	"context"
 
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/ClayMichael2004/chaguzi/internal/middleware"
 	"github.com/ClayMichael2004/chaguzi/web"
 )
@@ -12,6 +13,27 @@ type NavLink struct {
 	Href   string
 	Active bool
 	Danger bool
+}
+
+type SidebarElection struct {
+	ID     string
+	Title  string
+	Slug   string
+	Status domain.ElectionStatus
+}
+
+type AdminSidebar struct {
+	OrgSlug         string
+	OrgName         string
+	OrgLogoURL      string
+	ActiveSection   string // "dashboard", "builder", "candidates", "voters", "audit", "team"
+	Role            domain.OrgRole
+	AdminName       string
+	AdminEmail      string
+	AvatarURL       string
+	ActiveElection  *SidebarElection
+	Elections       []SidebarElection
+	HasProfileModal bool
 }
 
 type PageMeta struct {
@@ -24,6 +46,7 @@ type PageMeta struct {
 	FlashMsg   string
 	NavLinks   []NavLink
 	RightNote  string
+	Sidebar    *AdminSidebar
 }
 
 func csrfToken(ctx context.Context) string {
@@ -33,6 +56,25 @@ func csrfToken(ctx context.Context) string {
 templ CloseIcon() {
 	<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
 		<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"></path>
+	</svg>
+}
+
+templ MenuIcon() {
+	<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+		<path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+	</svg>
+}
+
+templ ChevronLeftIcon() {
+	<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+		<path d="M10 3.5L5.5 8 10 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+	</svg>
+}
+
+templ SearchIcon() {
+	<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+		<circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
+		<path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
 	</svg>
 }
 
@@ -47,49 +89,250 @@ templ Layout(meta PageMeta) {
 			<link rel="icon" type="image/svg+xml" href={ "/static/favicon.svg?v=" + web.AssetVersion() }/>
 			<link rel="stylesheet" href={ "/static/css/style.css?v=" + web.AssetVersion() }/>
 		</head>
-		<body>
-			<nav class="navbar" aria-label="Primary Navigation">
-				<div class="navbar-inner">
-					<a href={ templ.SafeURL(brandHref(meta.OrgSlug)) } class="nav-brand">
-						if meta.OrgLogoURL != "" {
-							<img src={ meta.OrgLogoURL } alt={ meta.OrgName } class="nav-logo"/>
-						}
-						<div class="nav-brand-text">
-							<h1>
-								if meta.OrgName != "" {
-									{ meta.OrgName }
+		<body class={ bodyClass(meta.Sidebar != nil) }>
+			<div id="pageProgressBar" class="page-progress-bar" aria-hidden="true"></div>
+			<div id="navSkeletonOverlay" class="nav-skeleton-overlay" aria-hidden="true">
+				<div class="nav-skeleton-inner">
+					<div class="skeleton skeleton-title"></div>
+					<div class="skeleton skeleton-subtitle"></div>
+					<div class="nav-skeleton-grid">
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+					</div>
+					<div class="skeleton skeleton-panel"></div>
+				</div>
+			</div>
+			if meta.Sidebar != nil {
+				<div class="admin-shell" id="adminShell">
+					<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+					<aside class="admin-sidebar" id="adminSidebar" aria-label="Admin Navigation">
+						<div class="sidebar-header">
+							<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin") } class="sidebar-brand">
+								if meta.Sidebar.OrgLogoURL != "" {
+									<img src={ meta.Sidebar.OrgLogoURL } alt={ meta.Sidebar.OrgName } class="nav-logo"/>
 								} else {
-									Chaguzi
+									<span class="sidebar-brand-mark" aria-hidden="true">{ initials(meta.Sidebar.OrgName) }</span>
 								}
-							</h1>
-							<span>
-								if meta.Subtitle != "" {
-									{ meta.Subtitle }
-								} else {
-									Official E-Voting Portal
-								}
-							</span>
+								<div class="sidebar-brand-text">
+									<span class="sidebar-brand-name">{ meta.Sidebar.OrgName }</span>
+									<span class="sidebar-brand-sub">Admin Console</span>
+								</div>
+							</a>
+							<button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar" title="Collapse sidebar">
+								@ChevronLeftIcon()
+							</button>
 						</div>
-					</a>
-					<div class="nav-links">
-						for _, link := range meta.NavLinks {
-							if link.Danger {
-								<a href={ templ.SafeURL(link.Href) } class="nav-link nav-link-danger">{ link.Label }</a>
-							} else if link.Active {
-								<a href={ templ.SafeURL(link.Href) } class="nav-link active">{ link.Label }</a>
-							} else {
-								<a href={ templ.SafeURL(link.Href) } class="nav-link">{ link.Label }</a>
+
+						<nav class="sidebar-nav">
+							<div class="sidebar-nav-group">
+								<span class="sidebar-group-label">Workspace</span>
+								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "dashboard") } title="Overview">
+									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+										<rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"></rect>
+										<rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"></rect>
+										<rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"></rect>
+										<rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"></rect>
+									</svg>
+									<span class="sidebar-label">Overview</span>
+								</a>
+								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/audit") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "audit") } title="Audit Log">
+									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+										<path d="M8 1.8l5 2v4.2c0 3-2.1 5.1-5 6.2-2.9-1.1-5-3.2-5-6.2V3.8l5-2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+									</svg>
+									<span class="sidebar-label">Audit Log</span>
+								</a>
+								if meta.Sidebar.Role.CanManageOrg() {
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/team") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "team") } title="Team & Roles">
+										<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+											<circle cx="6" cy="5.2" r="2.2" stroke="currentColor" stroke-width="1.4"></circle>
+											<path d="M2.2 13c0-2 1.7-3.4 3.8-3.4S9.8 11 9.8 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+											<circle cx="11.2" cy="6" r="1.6" stroke="currentColor" stroke-width="1.3"></circle>
+											<path d="M11 9.8c1.6.1 2.8 1.2 2.8 2.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+										</svg>
+										<span class="sidebar-label">Team & Roles</span>
+									</a>
+								}
+								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug) } class="sidebar-link" target="_blank" rel="noopener noreferrer" title="Public Voter Hub">
+									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+										<path d="M6.5 3.5H3.5a1 1 0 00-1 1v8a1 1 0 001 1h8a1 1 0 001-1v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+										<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
+									</svg>
+									<span class="sidebar-label">Public Voter Hub</span>
+								</a>
+							</div>
+
+							if meta.Sidebar.ActiveElection != nil {
+								<div class="sidebar-nav-group">
+									<span class="sidebar-group-label">Active Election</span>
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?election=" + meta.Sidebar.ActiveElection.ID) } class="sidebar-election-caption" title={ meta.Sidebar.ActiveElection.Title }>
+										<span class="sidebar-label">{ meta.Sidebar.ActiveElection.Title }</span>
+									</a>
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/elections/" + meta.Sidebar.ActiveElection.ID + "/builder") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "builder") } title="1. Categories & Posts">
+										<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+											<path d="M2.5 4h11M2.5 8h11M2.5 12h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+										</svg>
+										<span class="sidebar-label">1. Categories & Posts</span>
+									</a>
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/elections/" + meta.Sidebar.ActiveElection.ID + "/candidates") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "candidates") } title="2. Candidates">
+										<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+											<circle cx="8" cy="5.2" r="2.5" stroke="currentColor" stroke-width="1.4"></circle>
+											<path d="M3 13.5c0-2.4 2.2-4 5-4s5 1.6 5 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+										</svg>
+										<span class="sidebar-label">2. Candidates</span>
+									</a>
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/elections/" + meta.Sidebar.ActiveElection.ID + "/voters") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "voters") } title="3. Voter Roll">
+										<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+											<rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke="currentColor" stroke-width="1.4"></rect>
+											<path d="M5 6h6M5 8.5h6M5 11h3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+										</svg>
+										<span class="sidebar-label">3. Voter Roll</span>
+									</a>
+									if meta.Sidebar.ActiveElection.Status == domain.StatusCertified || meta.Sidebar.ActiveElection.Status == domain.StatusArchived {
+										<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/e/" + meta.Sidebar.ActiveElection.Slug + "/results") } class="sidebar-link" title="Official Results">
+											<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+												<path d="M3 13V8M8 13V3M13 13V6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+											</svg>
+											<span class="sidebar-label">Official Results</span>
+										</a>
+									}
+								</div>
 							}
-						}
-						if len(meta.NavLinks) == 0 && meta.RightNote != "" {
-							<span class="nav-meta">{ meta.RightNote }</span>
-						}
+
+							if len(meta.Sidebar.Elections) > 1 {
+								<div class="sidebar-nav-group sidebar-elections-group">
+									<span class="sidebar-group-label">Switch Election</span>
+									<div class="sidebar-election-list" data-preview-list="5" data-preview-noun="elections">
+										for _, se := range meta.Sidebar.Elections {
+											<a
+												href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?election=" + se.ID) }
+												class={ sidebarElectionLinkClass(meta.Sidebar.ActiveElection != nil && meta.Sidebar.ActiveElection.ID == se.ID) }
+												title={ se.Title }
+												data-preview-item="1"
+											>
+												<span class="sidebar-label sidebar-el-title">{ se.Title }</span>
+												<span class={ "sidebar-el-status " + string(se.Status) }>{ shortStatus(se.Status) }</span>
+											</a>
+										}
+									</div>
+								</div>
+							}
+						</nav>
+
+						<div class="sidebar-footer">
+							<div class="sidebar-user">
+								if meta.Sidebar.AvatarURL != "" {
+									<img src={ meta.Sidebar.AvatarURL } alt={ meta.Sidebar.AdminName } class="avatar-sm"/>
+								} else {
+									<div class="avatar-sm avatar-fallback">{ initials(meta.Sidebar.AdminName) }</div>
+								}
+								<div class="sidebar-user-meta">
+									<span class="sidebar-user-name">{ meta.Sidebar.AdminName }</span>
+									<span class="sidebar-user-role">{ string(meta.Sidebar.Role) }</span>
+								</div>
+							</div>
+							<div class="sidebar-footer-actions">
+								if meta.Sidebar.HasProfileModal {
+									<button type="button" class="sidebar-action-btn" data-modal-open="editProfileModal" title="Edit Profile">Profile</button>
+								} else {
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?open=profile") } class="sidebar-action-btn" title="Edit Profile">Profile</a>
+								}
+								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/logout") } class="sidebar-action-btn sidebar-action-danger" title="Sign Out">Sign Out</a>
+							</div>
+						</div>
+					</aside>
+
+					<div class="admin-main">
+						<header class="admin-topbar">
+							<div class="admin-topbar-left">
+								<button type="button" class="sidebar-toggle-btn" id="sidebarMobileToggle" aria-label="Toggle navigation menu" aria-controls="adminSidebar" aria-expanded="false">
+									@MenuIcon()
+								</button>
+								<div class="admin-breadcrumb">
+									<span class="admin-breadcrumb-org">{ meta.Sidebar.OrgName }</span>
+									<span class="admin-breadcrumb-sep" aria-hidden="true">/</span>
+									<span class="admin-breadcrumb-page">{ sidebarSectionLabel(meta.Sidebar.ActiveSection) }</span>
+								</div>
+							</div>
+							<div class="admin-topbar-right">
+								<span class="badge-status COMPLETED">{ string(meta.Sidebar.Role) }</span>
+							</div>
+						</header>
+
+						<main class="container container-admin">
+							{ children... }
+						</main>
+
+						<footer>
+							<div class="footer-inner footer-inner-admin">
+								<p>{ footerBrand(meta.OrgName) } — Institutional E-Voting Portal</p>
+								<p class="footer-note">Email / SMS OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
+							</div>
+						</footer>
 					</div>
 				</div>
-			</nav>
+			} else {
+				<nav class="navbar" aria-label="Primary Navigation">
+					<div class="navbar-inner">
+						<a href={ templ.SafeURL(brandHref(meta.OrgSlug)) } class="nav-brand">
+							if meta.OrgLogoURL != "" {
+								<img src={ meta.OrgLogoURL } alt={ meta.OrgName } class="nav-logo"/>
+							}
+							<div class="nav-brand-text">
+								<h1>
+									if meta.OrgName != "" {
+										{ meta.OrgName }
+									} else {
+										Chaguzi
+									}
+								</h1>
+								<span>
+									if meta.Subtitle != "" {
+										{ meta.Subtitle }
+									} else {
+										Official E-Voting Portal
+									}
+								</span>
+							</div>
+						</a>
+						if len(meta.NavLinks) > 0 {
+							<button type="button" class="nav-hamburger" id="publicNavToggle" aria-label="Toggle menu" aria-controls="publicNavLinks" aria-expanded="false">
+								@MenuIcon()
+							</button>
+						}
+						<div class="nav-links" id="publicNavLinks">
+							for _, link := range meta.NavLinks {
+								if link.Danger {
+									<a href={ templ.SafeURL(link.Href) } class="nav-link nav-link-danger">{ link.Label }</a>
+								} else if link.Active {
+									<a href={ templ.SafeURL(link.Href) } class="nav-link active">{ link.Label }</a>
+								} else {
+									<a href={ templ.SafeURL(link.Href) } class="nav-link">{ link.Label }</a>
+								}
+							}
+							if len(meta.NavLinks) == 0 && meta.RightNote != "" {
+								<span class="nav-meta">{ meta.RightNote }</span>
+							}
+						</div>
+					</div>
+				</nav>
+
+				<main class="container">
+					{ children... }
+				</main>
+
+				<footer>
+					<div class="footer-inner">
+						<p>{ footerBrand(meta.OrgName) } — Institutional E-Voting Portal</p>
+						<p class="footer-note">Email / SMS OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
+					</div>
+				</footer>
+			}
+
 			<div class="toast-container" id="toastContainer" aria-live="polite">
 				if meta.FlashMsg != "" {
-					<div class={ "toast-item " + meta.FlashType } role="status">
+					<div class={ "toast-item " + meta.FlashType } role="status" data-flash-type={ meta.FlashType } data-flash-msg={ meta.FlashMsg }>
 						<div class="toast-content">{ meta.FlashMsg }</div>
 						<button type="button" class="toast-close" aria-label="Dismiss notification">
 							@CloseIcon()
@@ -97,9 +340,30 @@ templ Layout(meta PageMeta) {
 					</div>
 				}
 			</div>
-			<main class="container">
-				{ children... }
-			</main>
+
+			<div class="modal-overlay" id="flashAlertModal" role="alertdialog" aria-modal="true" aria-labelledby="flashAlertModalTitle">
+				<div class="modal-card modal-card-sm">
+					<div class="modal-header">
+						<div class="modal-header-text">
+							<h3 class="modal-title" id="flashAlertModalTitle">Notice</h3>
+						</div>
+						<button type="button" class="close-btn" data-modal-close="1" aria-label="Close alert">
+							@CloseIcon()
+						</button>
+					</div>
+					<div class="modal-body">
+						<p class="modal-message" id="flashAlertModalMessage"></p>
+						<div class="copy-box hidden" id="flashAlertCopyWrap">
+							<div class="mono-hash" id="flashAlertCopyValue"></div>
+							<button type="button" class="btn-copy" id="flashAlertCopyBtn">Copy</button>
+						</div>
+					</div>
+					<div class="modal-footer">
+						<button type="button" class="btn-primary" id="flashAlertCloseBtn" data-modal-close="1">Got It</button>
+					</div>
+				</div>
+			</div>
+
 			<div class="modal-overlay" id="noticeModal" role="dialog" aria-modal="true" aria-labelledby="noticeModalTitle">
 				<div class="modal-card modal-card-sm">
 					<div class="modal-header">
@@ -118,6 +382,7 @@ templ Layout(meta PageMeta) {
 					</div>
 				</div>
 			</div>
+
 			<div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
 				<div class="modal-card modal-card-sm">
 					<div class="modal-header">
@@ -137,15 +402,87 @@ templ Layout(meta PageMeta) {
 					</div>
 				</div>
 			</div>
-			<footer>
-				<div class="footer-inner">
-					<p>{ footerBrand(meta.OrgName) } — Institutional E-Voting Portal</p>
-					<p class="footer-note">Email OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
+
+			<div class="modal-overlay" id="detailPreviewModal" role="dialog" aria-modal="true" aria-labelledby="detailPreviewTitle">
+				<div class="modal-card modal-card-lg">
+					<div class="modal-header">
+						<div class="modal-header-text">
+							<h3 class="modal-title" id="detailPreviewTitle">Details</h3>
+							<p class="modal-subtitle hidden" id="detailPreviewSubtitle"></p>
+						</div>
+						<button type="button" class="close-btn" data-modal-close="1" aria-label="Close details">
+							@CloseIcon()
+						</button>
+					</div>
+					<div class="modal-body">
+						<pre class="detail-pre hidden" id="detailPreviewPre"></pre>
+						<p class="modal-message hidden" id="detailPreviewText"></p>
+						<div class="hash-block hidden" id="detailPreviewHashWrap">
+							<span class="field-kicker">Reference Hash</span>
+							<div class="copy-box">
+								<div class="mono-hash" id="detailPreviewHashValue"></div>
+								<button type="button" class="btn-copy" id="detailPreviewCopyBtn">Copy</button>
+							</div>
+						</div>
+					</div>
+					<div class="modal-footer">
+						<button type="button" class="btn-primary" data-modal-close="1">Close</button>
+					</div>
 				</div>
-			</footer>
+			</div>
+
 			<script src={ "/static/js/app.js?v=" + web.AssetVersion() } defer></script>
 		</body>
 	</html>
+}
+
+func bodyClass(isAdmin bool) string {
+	if isAdmin {
+		return "is-admin-shell"
+	}
+	return ""
+}
+
+func sidebarLinkClass(active bool) string {
+	if active {
+		return "sidebar-link active"
+	}
+	return "sidebar-link"
+}
+
+func sidebarElectionLinkClass(active bool) string {
+	if active {
+		return "sidebar-link sidebar-el-link active"
+	}
+	return "sidebar-link sidebar-el-link"
+}
+
+func sidebarSectionLabel(sec string) string {
+	switch sec {
+	case "builder":
+		return "Categories & Posts"
+	case "candidates":
+		return "Candidates"
+	case "voters":
+		return "Voter Roll"
+	case "audit":
+		return "Audit Log"
+	case "team":
+		return "Team & Roles"
+	default:
+		return "Dashboard"
+	}
+}
+
+func shortStatus(s domain.ElectionStatus) string {
+	switch s {
+	case domain.StatusCertified:
+		return "CERT"
+	case domain.StatusArchived:
+		return "ARCH"
+	default:
+		return string(s)
+	}
 }
 
 func brandHref(orgSlug string) string {

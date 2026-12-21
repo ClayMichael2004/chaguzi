@@ -40,7 +40,7 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 				if errorMsg != "" {
 					<div class="alert-box danger">{ errorMsg }</div>
 				}
-				<form action="/setup" method="POST">
+				<form action="/setup" method="POST" data-loading-text="Creating organization workspace...">
 					@CSRFField()
 					<div class="form-section-label">1. Institution Workspace</div>
 					<div class="form-row-2">

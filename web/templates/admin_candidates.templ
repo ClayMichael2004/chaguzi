@@ -1,0 +1,207 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/storage"
+)
+
+templ AdminCandidatesPage(
+	meta PageMeta,
+	org domain.Tenant,
+	adminUser domain.OrgUser,
+	el domain.Election,
+	positions []domain.Position,
+	candidates []domain.Candidate,
+	counts SetupCounts,
+	objStore storage.ObjectStore,
+) {
+	@Layout(meta) {
+		@ElectionSetupHeader(org, el, "candidates", counts)
+
+		if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+			<div class="grid-12">
+				<div class="card-panel col-span-5">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Add Candidate</h3>
+							<p class="panel-subtitle">Register a candidate to a contested position.</p>
+						</div>
+					</div>
+					if len(positions) == 0 {
+						<div class="alert-box info alert-box-tight">
+							Create at least one position first.
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/builder") } class="alert-action-link">Go to Categories & Posts</a>
+						</div>
+					} else {
+						<form
+							action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates") }
+							method="POST"
+							enctype="multipart/form-data"
+							data-loading-text="Saving candidate..."
+						>
+							@CSRFField()
+							<div class="form-group">
+								<label for="cand_name">Full Name</label>
+								<input type="text" id="cand_name" name="full_name" placeholder="e.g. Sarah Wanjiku" class="form-control" required/>
+							</div>
+							<div class="form-group">
+								<label for="cand_pos">Position</label>
+								<select id="cand_pos" name="position_id" class="form-control" required>
+									for _, p := range positions {
+										<option value={ p.ID.String() }>{ p.Title } ({ p.CategoryName })</option>
+									}
+								</select>
+							</div>
+							<div class="form-group">
+								<label for="cand_dept">Department / Cohort</label>
+								<input type="text" id="cand_dept" name="department" placeholder="e.g. School of Computing" class="form-control"/>
+							</div>
+							<div class="form-group">
+								<label for="cand_motto">Manifesto / Motto</label>
+								<input type="text" id="cand_motto" name="motto" placeholder="Short candidate statement" class="form-control"/>
+							</div>
+							<div class="form-group">
+								<label for="cand_photo">Candidate Photo (JPEG/PNG, max 4MB)</label>
+								<input
+									type="file"
+									id="cand_photo"
+									name="photo"
+									accept="image/jpeg,image/png"
+									class="form-control"
+									data-image-preview="candPhotoPreview"
+								/>
+								<p class="form-hint">EXIF metadata is stripped automatically on upload. SVG files are blocked.</p>
+								<div id="candPhotoPreview" class="upload-preview-box hidden" aria-live="polite"></div>
+							</div>
+							<div class="form-push-bottom">
+								<button type="submit" class="btn-primary btn-accent">Add Candidate</button>
+							</div>
+						</form>
+					}
+				</div>
+
+				@candidateTableCard(org, adminUser, el, candidates, objStore, "col-span-7")
+			</div>
+		} else {
+			@candidateTableCard(org, adminUser, el, candidates, objStore, "")
+		}
+
+		<div class="step-footer-nav">
+			<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/builder") } class="cat-pill">Back: Categories & Posts</a>
+			<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters") } class="btn-primary btn-accent btn-inline">Next: Manage Voter Roll</a>
+		</div>
+	}
+}
+
+templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.Election, candidates []domain.Candidate, objStore storage.ObjectStore, colClass string) {
+	<div class={ candidateCardClass(colClass) }>
+		<div class="panel-header panel-header-tight">
+			<div>
+				<div class="panel-title-row">
+					<h3 class="panel-title">Registered Candidates</h3>
+					<span class="count-pill">{ fmt.Sprintf("%d", len(candidates)) }</span>
+				</div>
+				<p class="panel-subtitle">Approved candidates listed by position. Live vote counts are never shown here.</p>
+			</div>
+			if len(candidates) > 0 {
+				<div class="search-wrap table-filter-wrap">
+					<span class="search-icon" aria-hidden="true">
+						@SearchIcon()
+					</span>
+					<input type="text" class="form-control search-input" placeholder="Filter candidate or position..." aria-label="Filter candidates" data-table-filter="candidatesTable"/>
+				</div>
+			}
+		</div>
+		<div class="table-responsive">
+			<table class="table-custom" id="candidatesTable" data-preview-limit="10" data-preview-step="20" data-preview-noun="candidates">
+				<thead>
+					<tr>
+						<th>Photo</th>
+						<th>Name</th>
+						<th>Position</th>
+						<th>Department</th>
+						<th>Details</th>
+						if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+							<th>Action</th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, cand := range candidates {
+						<tr data-filter-row="1" data-filter-text={ cand.FullName + " " + cand.PositionName + " " + cand.Department + " " + cand.Motto }>
+							<td>
+								if cand.PhotoKey != "" && objStore != nil {
+									<div class="avatar-sm media-skeleton">
+										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="avatar-sm"/>
+										<div class="avatar-sm avatar-fallback hidden">{ initials(cand.FullName) }</div>
+									</div>
+								} else {
+									<div class="avatar-sm avatar-fallback">{ initials(cand.FullName) }</div>
+								}
+							</td>
+							<td><strong>{ cand.FullName }</strong></td>
+							<td>{ cand.PositionName }</td>
+							<td>
+								if cand.Department != "" {
+									{ cand.Department }
+								} else {
+									<span class="muted-text">—</span>
+								}
+							</td>
+							<td>
+								if cand.Motto != "" {
+									<button
+										type="button"
+										class="btn-sm-edit"
+										data-detail-open="1"
+										data-detail-title={ cand.FullName }
+										data-detail-subtitle={ cand.PositionName }
+										data-detail-text={ cand.Motto }
+									>
+										Manifesto
+									</button>
+								} else {
+									<span class="muted-text">—</span>
+								}
+							</td>
+							if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
+								<td>
+									<form
+										action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates/" + cand.ID.String() + "/delete") }
+										method="POST"
+										data-confirm-title="Remove Candidate"
+										data-confirm-message={ "Remove \"" + cand.FullName + "\" from the ballot?" }
+										data-confirm-tone="danger"
+										data-confirm-label="Remove Candidate"
+										data-loading-text="Removing..."
+									>
+										@CSRFField()
+										<button type="submit" class="btn-sm-danger">Remove</button>
+									</form>
+								</td>
+							}
+						</tr>
+					}
+					if len(candidates) == 0 {
+						<tr>
+							<td colspan="6" class="table-empty">No candidates added yet.</td>
+						</tr>
+					} else {
+						<tr data-filter-empty="1" class="hidden">
+							<td colspan="6" class="table-empty">No candidates match your filter.</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	</div>
+}
+
+func candidateCardClass(colClass string) string {
+	if colClass != "" {
+		return "card-panel " + colClass
+	}
+	return "card-panel"
+}

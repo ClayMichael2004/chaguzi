@@ -26,9 +26,16 @@ type VoterCounter interface {
 	CountTurnout(ctx context.Context, tenantID, electionID uuid.UUID) (int, int, error)
 }
 
+type BallotCounter interface {
+	ListCategories(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.Category, error)
+	ListPositions(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.Position, error)
+	ListCandidates(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.Candidate, error)
+}
+
 type AdminDashboardHandler struct {
 	cfg       *config.Config
 	elections ElectionManagerRepo
+	ballot    BallotCounter
 	voters    VoterCounter
 	users     AdminUserRepo
 	audit     AuditAppender
@@ -38,6 +45,7 @@ type AdminDashboardHandler struct {
 func NewAdminDashboardHandler(
 	cfg *config.Config,
 	elections ElectionManagerRepo,
+	ballot BallotCounter,
 	voters VoterCounter,
 	users AdminUserRepo,
 	audit AuditAppender,
@@ -46,6 +54,7 @@ func NewAdminDashboardHandler(
 	return &AdminDashboardHandler{
 		cfg:       cfg,
 		elections: elections,
+		ballot:    ballot,
 		voters:    voters,
 		users:     users,
 		audit:     audit,
@@ -87,9 +96,25 @@ func (h *AdminDashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request
 			active = &copySum
 		}
 	}
+	var activeEl *domain.Election
 	if active == nil && len(summaries) > 0 {
 		copySum := summaries[0]
 		active = &copySum
+	}
+	if active != nil {
+		elCopy := active.Election
+		activeEl = &elCopy
+		if h.ballot != nil {
+			if cats, err := h.ballot.ListCategories(r.Context(), tenant.ID, active.Election.ID); err == nil {
+				active.CategoriesCount = len(cats)
+			}
+			if pos, err := h.ballot.ListPositions(r.Context(), tenant.ID, active.Election.ID); err == nil {
+				active.PositionsCount = len(pos)
+			}
+			if cands, err := h.ballot.ListCandidates(r.Context(), tenant.ID, active.Election.ID); err == nil {
+				active.CandidatesCount = len(cands)
+			}
+		}
 	}
 
 	avatarURL := ""
@@ -97,6 +122,7 @@ func (h *AdminDashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request
 		avatarURL = h.storage.PublicURL(adminUser.AvatarKey)
 	}
 	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Admin Dashboard", adminNavLinks(tenant.Slug, "dashboard", adminUser.Role))
+	meta.Sidebar = buildAdminSidebar(tenant, adminUser, h.storage, "dashboard", rawElections, activeEl, true)
 	render(w, r, http.StatusOK, templates.AdminDashboardPage(meta, tenant, adminUser, avatarURL, summaries, active))
 }
 
@@ -209,5 +235,6 @@ func (h *AdminDashboardHandler) TeamPage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Team & Roles", adminNavLinks(tenant.Slug, "team", adminUser.Role))
+	meta.Sidebar = buildAdminSidebar(tenant, adminUser, h.storage, "team", nil, nil, false)
 	render(w, r, http.StatusOK, templates.AdminTeamPage(meta, tenant, adminUser, members))
 }
