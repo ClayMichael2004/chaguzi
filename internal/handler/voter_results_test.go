@@ -23,7 +23,7 @@ type stubVoterWorkflow struct {
 	castReceipt  string
 }
 
-func (s *stubVoterWorkflow) RequestVoterOTP(_ context.Context, _ domain.Tenant, _ domain.Election, _, _ string) (string, error) {
+func (s *stubVoterWorkflow) RequestVoterOTP(_ context.Context, _ domain.Tenant, _ domain.Election, _, _, _, _ string) (string, error) {
 	return "ch-1", nil
 }
 func (s *stubVoterWorkflow) VerifyVoterOTP(_ context.Context, _, _ uuid.UUID, _, _ string) (uuid.UUID, error) {
@@ -199,5 +199,32 @@ func TestVoterCrossElectionIsolationAndResultsStrictGating(t *testing.T) {
 	mux.ServeHTTP(certRec, certReq)
 	if certRec.Code != http.StatusForbidden || certifier.called {
 		t.Fatalf("expected observer certify attempt to return 403, got %d", certRec.Code)
+	}
+
+	// Org Voter Hub strictly hides DRAFT elections, exposes OPEN/LOCKED/CERTIFIED, and includes zero admin links
+	draftID := uuid.New()
+	lockedID := uuid.New()
+	elRepo.elections[draftID] = domain.Election{ID: draftID, TenantID: tenant.ID, Slug: "secret-draft", Title: "Secret Draft Election", Status: domain.StatusDraft}
+	elRepo.elections[lockedID] = domain.Election{ID: lockedID, TenantID: tenant.ID, Slug: "upcoming-26", Title: "Upcoming Election", Status: domain.StatusLocked}
+	otherTenantID := uuid.New()
+	elRepo.elections[uuid.New()] = domain.Election{ID: uuid.New(), TenantID: otherTenantID, Slug: "other-org", Title: "Other Org Election", Status: domain.StatusOpen}
+
+	mux.Handle("GET /o/{orgSlug}", withTenant(http.HandlerFunc(vh.OrgHub)))
+	hubReq := httptest.NewRequest(http.MethodGet, "/o/kabarak", nil)
+	hubRec := httptest.NewRecorder()
+	mux.ServeHTTP(hubRec, hubReq)
+	hubBody := hubRec.Body.String()
+	if hubRec.Code != http.StatusOK {
+		t.Fatalf("expected OrgHub 200, got %d", hubRec.Code)
+	}
+	for _, mustShow := range []string{"Open Election", "Upcoming Election", "Certified Election"} {
+		if !strings.Contains(hubBody, mustShow) {
+			t.Fatalf("expected OrgHub to display %q", mustShow)
+		}
+	}
+	for _, mustHide := range []string{"Secret Draft Election", "Other Org Election", "/admin/"} {
+		if strings.Contains(hubBody, mustHide) {
+			t.Fatalf("SECURITY FAILURE: OrgHub leaked %q", mustHide)
+		}
 	}
 }

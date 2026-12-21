@@ -72,15 +72,25 @@ func main() {
 	defer cacheStore.Close()
 
 	var mailSender mailer.Sender
+	var smsSender mailer.SMSSender
 	switch cfg.EmailProvider {
 	case "resend":
 		mailSender = mailer.NewResendSender(cfg.ResendAPIKey, cfg.EmailFrom, cfg.EmailFromName)
 	case "brevo":
 		mailSender = mailer.NewBrevoSender(cfg.BrevoAPIKey, cfg.EmailFrom, cfg.EmailFromName)
+		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, "Chaguzi")
 	default:
 		cs := mailer.NewConsoleSender()
 		cs.PrintCode = cfg.Env != "production"
 		mailSender = cs
+	}
+	if smsSender == nil && cfg.BrevoAPIKey != "" {
+		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, "Chaguzi")
+	}
+	if smsSender == nil && cfg.Env != "production" {
+		css := mailer.NewConsoleSMSSender()
+		css.PrintCode = true
+		smsSender = css
 	}
 
 	var objStore storage.ObjectStore
@@ -106,6 +116,7 @@ func main() {
 		Config:        cfg,
 		Cache:         cacheStore,
 		Mailer:        mailSender,
+		SMSSender:     smsSender,
 		Storage:       objStore,
 		TenantStore:   store.NewTenantStore(pool),
 		ElectionStore: store.NewElectionStore(pool),
