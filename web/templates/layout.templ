@@ -231,7 +231,10 @@ templ Layout(meta PageMeta) {
 								} else {
 									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?open=profile") } class="sidebar-action-btn" title="Edit Profile">Profile</a>
 								}
-								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/logout") } class="sidebar-action-btn sidebar-action-danger" title="Sign Out">Sign Out</a>
+								<form action={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/logout") } method="POST" class="sidebar-logout-form">
+									@CSRFField()
+									<button type="submit" class="sidebar-action-btn sidebar-action-danger" title="Sign Out">Sign Out</button>
+								</form>
 							</div>
 						</div>
 					</aside>

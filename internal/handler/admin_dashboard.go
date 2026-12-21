@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -89,7 +90,11 @@ func (h *AdminDashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request
 
 	var turnoutByEl map[uuid.UUID][2]int
 	if batch, ok := h.voters.(BatchTurnoutCounter); ok {
-		turnoutByEl, _ = batch.CountTurnoutByTenant(r.Context(), tenant.ID)
+		var tErr error
+		turnoutByEl, tErr = batch.CountTurnoutByTenant(r.Context(), tenant.ID)
+		if tErr != nil {
+			slog.Error("dashboard_batch_turnout_failed", "request_id", middleware.GetRequestID(r.Context()), "tenant_id", tenant.ID, "err", tErr)
+		}
 	}
 
 	for _, el := range rawElections {
@@ -98,7 +103,11 @@ func (h *AdminDashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request
 			counts := turnoutByEl[el.ID]
 			elig, issued = counts[0], counts[1]
 		} else {
-			elig, issued, _ = h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+			var cErr error
+			elig, issued, cErr = h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+			if cErr != nil {
+				slog.Error("dashboard_count_turnout_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", cErr)
+			}
 		}
 		sum := templates.ElectionSummary{
 			Election:      el,

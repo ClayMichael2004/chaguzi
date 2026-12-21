@@ -1,0 +1,49 @@
+package templates
+
+import "fmt"
+
+templ ErrorPage(
+	meta PageMeta,
+	statusCode int,
+	heading string,
+	message string,
+	requestID string,
+	backHref string,
+	backLabel string,
+) {
+	@Layout(meta) {
+		<div class="auth-stage">
+			<div class="receipt-wrap">
+				<div class="card-panel receipt-card">
+					<div class="receipt-badge-row">
+						<span class={ errorBadgeClass(statusCode) }>{ fmt.Sprintf("HTTP %d", statusCode) }</span>
+					</div>
+					<h2 class="auth-title">{ heading }</h2>
+					<p class="receipt-desc">{ message }</p>
+					if requestID != "" {
+						<div class="receipt-hash-box">
+							<span class="field-kicker">Support Reference Code</span>
+							<div class="copy-box">
+								<div class="mono-hash">{ requestID }</div>
+								<button type="button" class="btn-copy" data-copy-text={ requestID }>Copy</button>
+							</div>
+						</div>
+					}
+					<div class="empty-state-actions">
+						<a href={ templ.SafeURL(backHref) } class="btn-primary btn-inline">{ backLabel }</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	}
+}
+
+func errorBadgeClass(status int) string {
+	if status >= 500 {
+		return "badge-status FAILED"
+	}
+	if status == 404 || status == 429 || status == 403 {
+		return "badge-status PENDING"
+	}
+	return "badge-status SANDBOX"
+}

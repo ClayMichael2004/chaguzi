@@ -3237,6 +3237,15 @@ button[aria-busy="true"] {
   gap: 6px;
 }
 
+.sidebar-logout-form {
+  display: flex;
+  margin: 0;
+}
+
+.sidebar-logout-form .sidebar-action-btn {
+  width: 100%;
+}
+
 .sidebar-action-btn {
   display: inline-flex;
   align-items: center;

@@ -144,6 +144,7 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("GET /o/{orgSlug}/admin/verify-otp", withTenant(http.HandlerFunc(adminAuth.VerifyOTPForm)))
 	mux.Handle("POST /o/{orgSlug}/admin/verify-otp", withTenant(http.HandlerFunc(adminAuth.VerifyOTPSubmit)))
 	mux.Handle("GET /o/{orgSlug}/admin/logout", withTenant(http.HandlerFunc(adminAuth.Logout)))
+	mux.Handle("POST /o/{orgSlug}/admin/logout", withTenant(http.HandlerFunc(adminAuth.Logout)))
 	mux.Handle("GET /o/{orgSlug}/admin/forgot-password", withTenant(http.HandlerFunc(adminAuth.ForgotPasswordForm)))
 	mux.Handle("POST /o/{orgSlug}/admin/forgot-password", withTenant(http.HandlerFunc(adminAuth.ForgotPasswordSubmit)))
 	mux.Handle("GET /o/{orgSlug}/admin/reset-password", withTenant(http.HandlerFunc(adminAuth.ResetPasswordForm)))
@@ -197,8 +198,15 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/turnout.csv", withTenant(http.HandlerFunc(results.DownloadTurnoutCSV)))
 
 	secMW := middleware.SecurityHeaders(cfg.MediaBaseURL, cfg.CookieSecure)
+	maintMW := middleware.Maintenance(cfg.MaintenanceMode, renderError)
 	csrfMW := middleware.CSRF(cfg.SessionSecret, cfg.CookieSecure, "/ballot/cast")
 	bodyMW := middleware.MaxBodyBytes(2<<20, 12<<20)
 
-	return middleware.Recoverer(secMW(bodyMW(csrfMW(mux))))
+	return middleware.RequestID(
+		middleware.StructuredLogger(
+			middleware.RecovererWithRenderer(renderError)(
+				secMW(maintMW(bodyMW(csrfMW(mux)))),
+			),
+		),
+	)
 }
