@@ -20,10 +20,11 @@ const voterPendingCookieName = "chaguzi_voter_otp"
 
 type PublicElectionLookup interface {
 	GetElectionBySlug(ctx context.Context, tenantID uuid.UUID, slug string) (domain.Election, error)
+	ListElections(ctx context.Context, tenantID uuid.UUID) ([]domain.Election, error)
 }
 
 type VoterWorkflow interface {
-	RequestVoterOTP(ctx context.Context, tenant domain.Tenant, election domain.Election, rawEmail, clientIP string) (string, error)
+	RequestVoterOTP(ctx context.Context, tenant domain.Tenant, election domain.Election, rawFullName, rawEmail, rawPhone, clientIP string) (string, error)
 	VerifyVoterOTP(ctx context.Context, tenantID, electionID uuid.UUID, challengeID, inputCode string) (uuid.UUID, error)
 	BuildPersonalizedBallot(ctx context.Context, tenantID, electionID, voterID uuid.UUID) (service.PersonalizedBallot, error)
 	IssueBlindTokens(ctx context.Context, tenantID, electionID, voterID uuid.UUID, items []service.BlindTokenInput) ([]service.BlindTokenOutput, error)
@@ -55,6 +56,33 @@ func NewVoterHandler(
 		turnstile: turnstile,
 		storage:   st,
 	}
+}
+
+func (h *VoterHandler) OrgHub(w http.ResponseWriter, r *http.Request) {
+	tenant, ok := mustTenant(w, r)
+	if !ok {
+		return
+	}
+	all, err := h.elections.ListElections(r.Context(), tenant.ID)
+	if err != nil {
+		http.Error(w, "Unable to load organization elections", http.StatusInternalServerError)
+		return
+	}
+	var openEls, upcomingEls, certifiedEls []domain.Election
+	for _, el := range all {
+		switch el.Status {
+		case domain.StatusOpen:
+			openEls = append(openEls, el)
+		case domain.StatusLocked:
+			upcomingEls = append(upcomingEls, el)
+		case domain.StatusCertified, domain.StatusArchived:
+			certifiedEls = append(certifiedEls, el)
+		// DRAFT and CLOSED are intentionally excluded from public voter hub
+		}
+	}
+	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Official Voting Portal", nil)
+	meta.RightNote = "Secure Email / SMS OTP Voting"
+	render(w, r, http.StatusOK, templates.OrgVoterHubPage(meta, tenant, openEls, upcomingEls, certifiedEls))
 }
 
 func (h *VoterHandler) Portal(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +127,15 @@ func (h *VoterHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	challengeID, err := h.workflow.RequestVoterOTP(r.Context(), tenant, el, r.FormValue("email"), ip)
+	challengeID, err := h.workflow.RequestVoterOTP(
+		r.Context(),
+		tenant,
+		el,
+		r.FormValue("full_name"),
+		r.FormValue("email"),
+		r.FormValue("phone"),
+		ip,
+	)
 	if err != nil {
 		setFlash(w, "danger", err.Error(), h.cfg.CookieSecure)
 		http.Redirect(w, r, "/o/"+tenant.Slug+"/e/"+el.Slug, http.StatusSeeOther)

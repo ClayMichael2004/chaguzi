@@ -72,15 +72,15 @@ templ VoterPortalPage(
 						<div class="step-item">
 							<div class="step-num">1</div>
 							<div>
-								<span class="step-title">Enter Email</span>
-								<span class="step-sub">Enter your registered institutional email address.</span>
+								<span class="step-title">Enter Name & Email</span>
+								<span class="step-sub">Provide your full name, email, and optional phone number for SMS OTP.</span>
 							</div>
 						</div>
 						<div class="step-item">
 							<div class="step-num">2</div>
 							<div>
 								<span class="step-title">Verify 6-Digit Code</span>
-								<span class="step-sub">Enter the one-time security code sent to your inbox.</span>
+								<span class="step-sub">Enter the one-time security code sent to your email or phone.</span>
 							</div>
 						</div>
 						<div class="step-item">
@@ -103,15 +103,23 @@ templ VoterPortalPage(
 						}
 						if !pendingOTP {
 							<div class="auth-header">
-								<span class="auth-step-kicker">Step 1 of 2 · Email</span>
+								<span class="auth-step-kicker">Step 1 of 2 · Identity</span>
 								<h3 class="auth-title">Verify Voter Eligibility</h3>
-								<p class="auth-subtitle">No password or account setup required.</p>
+								<p class="auth-subtitle">Enter your full name and email. Add a phone number to also receive the code by SMS.</p>
 							</div>
 							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/request-otp") } method="POST">
 								@CSRFField()
 								<div class="form-group">
+									<label for="voter_full_name">Full Name</label>
+									<input type="text" id="voter_full_name" name="full_name" class="form-control" placeholder="e.g. Jane Wanjiku" autocomplete="name" required/>
+								</div>
+								<div class="form-group">
 									<label for="voter_email">Institutional Email</label>
 									<input type="email" id="voter_email" name="email" class="form-control" placeholder="student@institution.ac.ke" autocomplete="email" required/>
+								</div>
+								<div class="form-group">
+									<label for="voter_phone">Phone Number (optional, for SMS OTP)</label>
+									<input type="tel" id="voter_phone" name="phone" class="form-control" placeholder="07XXXXXXXX or +2547XXXXXXXX" autocomplete="tel"/>
 								</div>
 								@TurnstileWidget(turnstileSiteKey)
 								<button type="submit" class="btn-primary btn-accent">Send Verification Code</button>
@@ -120,7 +128,7 @@ templ VoterPortalPage(
 							<div class="auth-header">
 								<span class="auth-step-kicker">Step 2 of 2 · Security Code</span>
 								<h3 class="auth-title">Enter Verification Code</h3>
-								<p class="auth-subtitle">If that email is eligible and has not voted, a 6-digit code was sent.</p>
+								<p class="auth-subtitle">If your details match an eligible voter who has not voted, a 6-digit code was sent to your email (and phone if provided).</p>
 							</div>
 							<form action={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/verify-otp") } method="POST">
 								@CSRFField()

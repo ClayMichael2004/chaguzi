@@ -20,6 +20,7 @@ type RouterDeps struct {
 	Config        *config.Config
 	Cache         cache.Store
 	Mailer        mailer.Sender
+	SMSSender     mailer.SMSSender
 	Storage       storage.ObjectStore
 	TenantStore   *store.TenantStore
 	ElectionStore *store.ElectionStore
@@ -44,6 +45,9 @@ func NewRouter(d RouterDeps) http.Handler {
 
 	electionSvc := service.NewElectionService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.AuditStore, cfg.KeyEncryptionKey)
 	votingSvc := service.NewVotingService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.Cache, d.Mailer, cfg.KeyEncryptionKey, cfg.OTPPepper)
+	if d.SMSSender != nil {
+		votingSvc.SetSMSSender(d.SMSSender)
+	}
 	tallySvc := service.NewTallyService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.TallyStore, d.AuditStore, cfg.KeyEncryptionKey)
 
 	pub := NewPublicHandler(d.TenantStore, d.AuditStore, cfg.CookieSecure)
@@ -85,10 +89,7 @@ func NewRouter(d RouterDeps) http.Handler {
 		return withTenant(middleware.RequireVoter(cfg.SessionSecret)(h))
 	}
 
-	mux.Handle("GET /o/{orgSlug}", withTenant(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t, _ := middleware.CurrentTenant(r.Context())
-		http.Redirect(w, r, "/o/"+t.Slug+"/admin/login", http.StatusSeeOther)
-	})))
+	mux.Handle("GET /o/{orgSlug}", withTenant(http.HandlerFunc(voter.OrgHub)))
 
 	// Admin Authentication & Recovery
 	mux.Handle("GET /o/{orgSlug}/admin/login", withTenant(http.HandlerFunc(adminAuth.LoginForm)))

@@ -141,3 +141,64 @@ func TestResendAndBrevoHTTPSenders(t *testing.T) {
 		t.Fatal("expected Brevo textContent to include OTP code")
 	}
 }
+
+func TestPhoneNormalizationAndSMSSenders(t *testing.T) {
+	cases := map[string]string{
+		"0712345678":      "+254712345678",
+		"0112 345 678":    "+254112345678",
+		"+254712-345-678": "+254712345678",
+		"254712345678":    "+254712345678",
+	}
+	for in, want := range cases {
+		got, err := NormalizePhone(in)
+		if err != nil || got != want {
+			t.Fatalf("NormalizePhone(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "abc", "12345", "071234\r\n890"} {
+		if _, err := NormalizePhone(bad); err == nil {
+			t.Fatalf("expected invalid phone %q to fail", bad)
+		}
+	}
+
+	var logged []string
+	cs := NewConsoleSMSSender()
+	cs.LogFunc = func(format string, args ...any) {
+		logged = append(logged, fmt.Sprintf(format, args...))
+	}
+	if err := cs.SendOTPSMS(context.Background(), SMSMessage{To: "0712345678", OrgName: "Kabarak", Purpose: "Vote", Code: "445566"}); err != nil {
+		t.Fatalf("ConsoleSMSSender failed: %v", err)
+	}
+	if strings.Contains(logged[0], "445566") || strings.Contains(logged[0], "123456") {
+		t.Fatalf("expected masked phone and hidden code when PrintCode=false, got %q", logged[0])
+	}
+	cs.PrintCode = true
+	if err := cs.SendOTPSMS(context.Background(), SMSMessage{To: "0712345678", OrgName: "Kabarak", Purpose: "Vote", Code: "445566"}); err != nil {
+		t.Fatalf("ConsoleSMSSender dev failed: %v", err)
+	}
+	if !strings.Contains(logged[1], "445566") {
+		t.Fatalf("expected dev code in log when PrintCode=true, got %q", logged[1])
+	}
+
+	var gotKey string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey = r.Header.Get("api-key")
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &gotBody)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	bs := NewBrevoSMSSender("xkeysib-sms", "ChaguziApp")
+	bs.endpoint = srv.URL
+	if err := bs.SendOTPSMS(context.Background(), SMSMessage{To: "0712345678", OrgName: "Kabarak", Code: "778899"}); err != nil {
+		t.Fatalf("BrevoSMSSender failed: %v", err)
+	}
+	if gotKey != "xkeysib-sms" || gotBody["recipient"] != "254712345678" {
+		t.Fatalf("unexpected Brevo SMS request: key=%q body=%+v", gotKey, gotBody)
+	}
+	if content, _ := gotBody["content"].(string); !strings.Contains(content, "778899") {
+		t.Fatalf("expected OTP in SMS content, got %q", content)
+	}
+}
