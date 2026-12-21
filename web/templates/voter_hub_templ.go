@@ -53,7 +53,7 @@ func OrgVoterHubPage(
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner hero-banner-brand\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -151,7 +151,7 @@ func OrgVoterHubPage(
 					return templ_7745c5c3_Err
 				}
 				for _, el := range openElections {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"card-panel col-span-6 hub-card\" data-preview-item=\"1\"><div class=\"hub-card-head\"><div class=\"hub-card-main\"><h3 class=\"panel-title\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"card-panel card-panel-accent-top col-span-6 hub-card\" data-preview-item=\"1\"><div class=\"hub-card-head\"><div class=\"hub-card-main\"><h3 class=\"panel-title\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -247,7 +247,7 @@ func OrgVoterHubPage(
 					return templ_7745c5c3_Err
 				}
 				for _, el := range upcomingElections {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<div class=\"card-panel col-span-6 hub-card\" data-preview-item=\"1\"><div class=\"hub-card-head\"><div class=\"hub-card-main\"><h3 class=\"panel-title\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<div class=\"card-panel card-panel-accent-top col-span-6 hub-card\" data-preview-item=\"1\"><div class=\"hub-card-head\"><div class=\"hub-card-main\"><h3 class=\"panel-title\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -337,7 +337,7 @@ func OrgVoterHubPage(
 					return templ_7745c5c3_Err
 				}
 				for _, el := range certifiedElections {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<div class=\"card-panel col-span-6 hub-card\" data-preview-item=\"1\"><div class=\"hub-card-head\"><div class=\"hub-card-main\"><h3 class=\"panel-title\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<div class=\"card-panel card-panel-accent-top col-span-6 hub-card\" data-preview-item=\"1\"><div class=\"hub-card-head\"><div class=\"hub-card-main\"><h3 class=\"panel-title\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

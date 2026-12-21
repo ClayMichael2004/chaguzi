@@ -25,7 +25,7 @@ templ VoterPortalPage(
 	objStore storage.ObjectStore,
 ) {
 	@Layout(meta) {
-		<div class="hero-banner">
+		<div class="hero-banner hero-banner-brand">
 			<div class="hero-top-row">
 				<div class="hero-tag-row">
 					<span class="hero-tag">{ org.Name }</span>
@@ -66,7 +66,7 @@ templ VoterPortalPage(
 
 		if el.Status == domain.StatusOpen {
 			<div class="grid-12">
-				<div class="card-panel col-span-7">
+				<div class="card-panel card-panel-tinted col-span-7">
 					<h3 class="panel-title-upper">How to Cast Your Ballot</h3>
 					<div class="workflow-list">
 						<div class="step-item">
@@ -97,7 +97,7 @@ templ VoterPortalPage(
 				</div>
 
 				<div class="auth-wrap auth-wrap-flat col-span-5">
-					<div class="card-panel auth-card">
+					<div class="card-panel card-panel-accent-top auth-card">
 						if errorMsg != "" {
 							<div class="alert-box danger">{ errorMsg }</div>
 						}

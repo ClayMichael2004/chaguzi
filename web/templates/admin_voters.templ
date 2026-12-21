@@ -20,7 +20,7 @@ templ AdminVotersPage(
 
 		if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
 			<div class="grid-12">
-				<div class="card-panel col-span-6">
+				<div class="card-panel card-panel-accent-top col-span-6">
 					<div class="panel-header panel-header-tight">
 						<div>
 							<h3 class="panel-title">Import Voter Roll CSV</h3>
@@ -54,7 +54,7 @@ templ AdminVotersPage(
 					</form>
 				</div>
 
-				<div class="card-panel col-span-6">
+				<div class="card-panel card-panel-tinted col-span-6">
 					<div class="panel-header panel-header-tight">
 						<div>
 							<h3 class="panel-title">Add Single Voter</h3>
@@ -82,14 +82,14 @@ templ AdminVotersPage(
 							</div>
 						</div>
 						<div class="form-push-bottom">
-							<button type="submit" class="btn-primary btn-secondary">Add Voter</button>
+							<button type="submit" class="btn-primary btn-accent">Add Voter</button>
 						</div>
 					</form>
 				</div>
 			</div>
 		}
 
-		<div class="card-panel">
+		<div class="card-panel card-panel-accent-top">
 			<div class="panel-header">
 				<div>
 					<div class="panel-title-row">
@@ -161,6 +161,8 @@ templ AdminVotersPage(
 								<td>
 									if v.TokenIssued {
 										<span class="badge-status COMPLETED">Voted</span>
+									} else if el.Status == domain.StatusClosed || el.Status == domain.StatusCertified || el.Status == domain.StatusArchived {
+										<span class="badge-status FAILED">Absent (Did Not Vote)</span>
 									} else {
 										<span class="badge-status SANDBOX">Not Yet</span>
 									}

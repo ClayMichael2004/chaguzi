@@ -775,7 +775,25 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 
 	_, receiptHTML := mustGetBody(t, anonClient, portalURL+"/receipt?hash="+url.QueryEscape(receipt1))
 	if !strings.Contains(receiptHTML, receipt1) {
-		t.Fatalf("expected receipt page to display %s", receipt1)
+		t.Fatalf("expected receipt page technical details to retain full hash %s", receipt1)
+	}
+
+	// Post-vote confirmation endpoint (email-only Alice) succeeds with zero ballot choices
+	confStatus, confResp, confRaw := postJSON(aliceClient, portalURL+"/ballot/confirm-participation", map[string]string{"X-CSRF-Token": aliceBallotCSRF}, map[string]string{"receipt_hash": receipt1})
+	if confStatus != 200 || confResp["sent"] != true {
+		t.Fatalf("expected confirmation endpoint 200 sent=true, got %d %s", confStatus, confRaw)
+	}
+
+	// Already-voted voter trying Step 1 again gets explicit feedback immediately (never OTP step)
+	reAliceClient := newBrowserClient()
+	_, rePortal := mustGetBody(t, reAliceClient, portalURL)
+	reCSRF := extractCSRF(t, rePortal)
+	_, reRespBody := postFormCSRF(t, reAliceClient, portalURL+"/request-otp", reCSRF, url.Values{
+		"full_name": {"Alice Mwangi"},
+		"email":     {aliceEmail},
+	})
+	if !strings.Contains(strings.ToLower(reRespBody), "already voted") {
+		t.Fatalf("expected already-voted feedback modal on repeat Step 1 request for Alice")
 	}
 
 	// 12. Voter 2 (Bob, SMS OTP, no engineering tag -> sees ONLY President, casts Abstain)
@@ -852,6 +870,9 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(resHTML, "Abstentions: 1") {
 		t.Fatal("expected 1 abstention shown on certified results HTML")
+	}
+	if !strings.Contains(resHTML, "Did Not Vote (Absent)") {
+		t.Fatal("expected Did Not Vote (Absent) accounting shown on certified results HTML")
 	}
 
 	pdfReq, _ := http.NewRequest(http.MethodGet, portalURL+"/results.pdf", nil)

@@ -46,3 +46,22 @@ func (s *ResendSender) SendOTP(ctx context.Context, msg OTPMessage) error {
 		"Authorization": "Bearer " + s.apiKey,
 	}, payload, s.retryDelay)
 }
+
+func (s *ResendSender) SendVoteConfirmation(ctx context.Context, msg VoteConfirmationMessage) error {
+	to, err := ValidateEmail(msg.To)
+	if err != nil {
+		return fmt.Errorf("validate recipient: %w", err)
+	}
+	subject, textBody, htmlBody := RenderVoteConfirmationContent(msg)
+
+	payload := map[string]any{
+		"from":    fmt.Sprintf("%s <%s>", s.fromName, s.from),
+		"to":      []string{to},
+		"subject": subject,
+		"text":    textBody,
+		"html":    htmlBody,
+	}
+	return httpPostJSON(ctx, s.client, "resend", s.endpoint, map[string]string{
+		"Authorization": "Bearer " + s.apiKey,
+	}, payload, s.retryDelay)
+}

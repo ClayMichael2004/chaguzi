@@ -114,17 +114,20 @@ func (h *ResultsHandler) DownloadTurnoutCSV(w http.ResponseWriter, r *http.Reque
 	w.Header().Set("Cache-Control", "no-store")
 
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"voter_hash", "full_name", "tags", "participated"})
+	_ = cw.Write([]string{"voter_hash", "full_name", "tags", "participated", "status"})
 	for _, v := range voters {
 		participated := "no"
+		status := "Absent (Did Not Vote)"
 		if v.TokenIssued {
 			participated = "yes"
+			status = "Voted"
 		}
 		_ = cw.Write([]string{
 			domain.NeutralizeCSVCell(v.EmailHash),
 			domain.NeutralizeCSVCell(v.FullName),
 			domain.NeutralizeCSVCell(strings.Join(v.Tags, ";")),
 			participated,
+			status,
 		})
 	}
 	cw.Flush()
@@ -162,6 +165,7 @@ func (h *ResultsHandler) buildResultsData(ctx context.Context, tenantID, electio
 	if err != nil {
 		return nil, nil, err
 	}
+	voters, _ := h.voters.ListAllVotersForHash(ctx, tenantID, electionID)
 
 	votesByCand := make(map[uuid.UUID]int)
 	abstainsByPos := make(map[uuid.UUID]int)
@@ -226,18 +230,33 @@ func (h *ResultsHandler) buildResultsData(ctx context.Context, tenantID, electio
 		}
 
 		ab := abstainsByPos[p.ID]
+		posEligible := 0
+		for _, v := range voters {
+			if domain.VoterEligibleForPosition(v.Tags, p.RequiredTags) {
+				posEligible++
+			}
+		}
+		absentCount := posEligible - totalPosVotes - ab
+		if absentCount < 0 {
+			absentCount = 0
+		}
 		lbOut = append(lbOut, templates.LeaderboardPosition{
-			Title:        p.Title,
-			CategoryName: p.CategoryName,
-			Abstentions:  ab,
-			Candidates:   lbCands,
+			Title:         p.Title,
+			CategoryName:  p.CategoryName,
+			EligibleCount: posEligible,
+			VotesCast:     totalPosVotes,
+			Abstentions:   ab,
+			AbsentCount:   absentCount,
+			Candidates:    lbCands,
 		})
 		pdfOut = append(pdfOut, pdf.PositionResult{
-			Title:        p.Title,
-			CategoryName: p.CategoryName,
-			Abstentions:  ab,
-			TotalVotes:   totalPosVotes,
-			Candidates:   pdfCands,
+			Title:         p.Title,
+			CategoryName:  p.CategoryName,
+			EligibleCount: posEligible,
+			Abstentions:   ab,
+			AbsentCount:   absentCount,
+			TotalVotes:    totalPosVotes,
+			Candidates:    pdfCands,
 		})
 	}
 	return lbOut, pdfOut, nil

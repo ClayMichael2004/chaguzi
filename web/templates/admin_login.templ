@@ -4,7 +4,7 @@ templ AdminLoginPage(meta PageMeta, orgSlug, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-stage">
 			<div class="auth-wrap">
-				<div class="card-panel auth-card">
+				<div class="card-panel card-panel-accent-top auth-card">
 					<div class="auth-header">
 						<span class="auth-step-kicker">Step 1 of 2 · Credentials</span>
 						<h2 class="auth-title">Admin Sign In</h2>
@@ -38,7 +38,7 @@ templ AdminVerifyOTPPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-stage">
 			<div class="auth-wrap">
-				<div class="card-panel auth-card">
+				<div class="card-panel card-panel-accent-top auth-card">
 					<div class="auth-header">
 						<span class="auth-step-kicker">Step 2 of 2 · Security Code</span>
 						<h2 class="auth-title">Two-Factor Verification</h2>
@@ -70,7 +70,7 @@ templ AdminForgotPasswordPage(meta PageMeta, orgSlug, errorMsg string) {
 	@Layout(meta) {
 		<div class="auth-stage">
 			<div class="auth-wrap">
-				<div class="card-panel auth-card">
+				<div class="card-panel card-panel-accent-top auth-card">
 					<div class="auth-header">
 						<h2 class="auth-title">Reset Password</h2>
 						<p class="auth-subtitle">Enter your registered email to receive a password reset code.</p>
@@ -99,7 +99,7 @@ templ AdminResetPasswordPage(meta PageMeta, orgSlug, maskedEmail, errorMsg strin
 	@Layout(meta) {
 		<div class="auth-stage">
 			<div class="auth-wrap">
-				<div class="card-panel auth-card">
+				<div class="card-panel card-panel-accent-top auth-card">
 					<div class="auth-header">
 						<h2 class="auth-title">Set New Password</h2>
 						<p class="auth-subtitle">
@@ -134,7 +134,7 @@ templ AcceptInvitePage(meta PageMeta, orgSlug, token, email, role, errorMsg stri
 	@Layout(meta) {
 		<div class="auth-stage">
 			<div class="auth-wrap">
-				<div class="card-panel auth-card">
+				<div class="card-panel card-panel-accent-top auth-card">
 					<div class="auth-header">
 						<h2 class="auth-title">Accept Team Invitation</h2>
 						<p class="auth-subtitle">

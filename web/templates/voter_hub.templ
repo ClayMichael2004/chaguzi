@@ -14,7 +14,7 @@ templ OrgVoterHubPage(
 	certifiedElections []domain.Election,
 ) {
 	@Layout(meta) {
-		<div class="hero-banner">
+		<div class="hero-banner hero-banner-brand">
 			<div class="hero-top-row">
 				<div class="hero-tag-row">
 					<span class="hero-tag">{ org.Name }</span>
@@ -58,7 +58,7 @@ templ OrgVoterHubPage(
 				</div>
 				<div class="grid-12" data-preview-list="4" data-preview-noun="elections">
 					for _, el := range openElections {
-						<div class="card-panel col-span-6 hub-card" data-preview-item="1">
+						<div class="card-panel card-panel-accent-top col-span-6 hub-card" data-preview-item="1">
 							<div class="hub-card-head">
 								<div class="hub-card-main">
 									<h3 class="panel-title">{ el.Title }</h3>
@@ -90,7 +90,7 @@ templ OrgVoterHubPage(
 				</div>
 				<div class="grid-12" data-preview-list="4" data-preview-noun="elections">
 					for _, el := range upcomingElections {
-						<div class="card-panel col-span-6 hub-card" data-preview-item="1">
+						<div class="card-panel card-panel-accent-top col-span-6 hub-card" data-preview-item="1">
 							<div class="hub-card-head">
 								<div class="hub-card-main">
 									<h3 class="panel-title">{ el.Title }</h3>
@@ -120,7 +120,7 @@ templ OrgVoterHubPage(
 				</div>
 				<div class="grid-12" data-preview-list="4" data-preview-noun="elections">
 					for _, el := range certifiedElections {
-						<div class="card-panel col-span-6 hub-card" data-preview-item="1">
+						<div class="card-panel card-panel-accent-top col-span-6 hub-card" data-preview-item="1">
 							<div class="hub-card-head">
 								<div class="hub-card-main">
 									<h3 class="panel-title">{ el.Title }</h3>

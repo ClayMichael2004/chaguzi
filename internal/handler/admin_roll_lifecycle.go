@@ -114,11 +114,11 @@ func (h *AdminBallotHandler) LockElection(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Invalid election id", http.StatusBadRequest)
 		return
 	}
-	rollHash, err := h.lifecycle.LockElection(r.Context(), tenant.ID, elID, adminUser.ID, string(adminUser.Role))
+	_, err = h.lifecycle.LockElection(r.Context(), tenant.ID, elID, adminUser.ID, string(adminUser.Role))
 	if err != nil {
 		setFlash(w, "danger", err.Error(), h.cfg.CookieSecure)
 	} else {
-		setFlash(w, "success", "Election locked and keys generated. Roll hash: "+rollHash[:16]+"...", h.cfg.CookieSecure)
+		setFlash(w, "success", "Election locked and voter list frozen. You can now open voting when ready.", h.cfg.CookieSecure)
 	}
 	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin?election="+elID.String(), http.StatusSeeOther)
 }

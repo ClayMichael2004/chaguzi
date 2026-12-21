@@ -385,7 +385,23 @@
         throw new Error(castData.error || "Failed to record sealed ballot");
       }
       setCastStep("cast", "done");
-      showStatus("Vote recorded! Opening your confirmation receipt...", false);
+      showStatus("Vote recorded! Sending confirmation receipt...", false);
+      try {
+        var confirmURL = "/o/" + orgSlug + "/e/" + electionSlug + "/ballot/confirm-participation";
+        var confCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var confTimer = confCtrl ? setTimeout(function () { confCtrl.abort(); }, 3000) : null;
+        await fetch(confirmURL, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrf
+          },
+          body: JSON.stringify({ receipt_hash: castData.receipt_hash }),
+          signal: confCtrl ? confCtrl.signal : undefined
+        }).catch(function () {});
+        if (confTimer) clearTimeout(confTimer);
+      } catch (_) {}
       try {
         sessionStorage.removeItem(storageKey);
         sessionStorage.removeItem(draftKey);

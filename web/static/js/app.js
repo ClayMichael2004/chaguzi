@@ -175,24 +175,53 @@
   window.chaguziOpenModal = openModal;
   window.chaguziCloseModal = closeModal;
 
-  // Custom Accessible Dropdown Engine (.ch-select)
+  // Custom Accessible Dropdown Engine (.ch-select) with body-portal for modals/scroll containers
   var openSelects = [];
+  var portaledMenus = new WeakMap(); // wrapper -> { menu, placeholder }
+
+  function restorePortaledMenu(wrapper) {
+    var rec = portaledMenus.get(wrapper);
+    if (!rec) return;
+    rec.menu.classList.remove("ch-select-menu-portal", "is-open", "is-up");
+    rec.menu.style.position = "";
+    rec.menu.style.top = "";
+    rec.menu.style.bottom = "";
+    rec.menu.style.left = "";
+    rec.menu.style.width = "";
+    rec.menu.style.maxHeight = "";
+    delete rec.menu._ownerWrapper;
+    if (rec.placeholder && rec.placeholder.parentNode) {
+      rec.placeholder.parentNode.insertBefore(rec.menu, rec.placeholder);
+      rec.placeholder.remove();
+    } else if (!wrapper.contains(rec.menu)) {
+      wrapper.appendChild(rec.menu);
+    }
+    portaledMenus.delete(wrapper);
+  }
+
+  function getSelectMenu(wrapper) {
+    var rec = portaledMenus.get(wrapper);
+    if (rec) return rec.menu;
+    return wrapper.querySelector(".ch-select-menu");
+  }
 
   function closeCustomSelect(wrapper, restoreFocus) {
     if (!wrapper || !wrapper.classList.contains("open")) return;
     wrapper.classList.remove("open", "is-up");
     var trigger = wrapper.querySelector(".ch-select-trigger");
-    var menu = wrapper.querySelector(".ch-select-menu");
+    var menu = getSelectMenu(wrapper);
     if (trigger) {
       trigger.setAttribute("aria-expanded", "false");
       if (restoreFocus) trigger.focus();
     }
+    restorePortaledMenu(wrapper);
     if (menu) {
       menu.style.position = "";
       menu.style.top = "";
       menu.style.bottom = "";
       menu.style.left = "";
       menu.style.width = "";
+      menu.style.maxHeight = "";
     }
     openSelects = openSelects.filter(function (item) {
       return item !== wrapper;
@@ -208,19 +237,31 @@
   }
 
   function positionCustomMenu(wrapper, trigger, menu) {
+    var needsPortal = Boolean(wrapper.closest(".table-responsive") || wrapper.closest(".modal-body") || wrapper.closest(".modal-card"));
     var rect = trigger.getBoundingClientRect();
-    var spaceBelow = window.innerHeight - rect.bottom;
-    var spaceAbove = rect.top;
-    var menuHeight = Math.min(240, menu.scrollHeight || 200);
-    var shouldFlip = spaceBelow < menuHeight + 16 && spaceAbove > spaceBelow;
+    var spaceBelow = window.innerHeight - rect.bottom - 12;
+    var spaceAbove = rect.top - 12;
+    var naturalHeight = Math.min(260, Math.max(120, menu.scrollHeight || 200));
+    var shouldFlip = spaceBelow < naturalHeight && spaceAbove > spaceBelow;
 
     wrapper.classList.toggle("is-up", shouldFlip);
 
-    if (wrapper.closest(".table-responsive") || wrapper.closest(".modal-body")) {
-      var minW = Math.max(rect.width, 180);
+    if (needsPortal) {
+      if (!portaledMenus.has(wrapper)) {
+        var placeholder = document.createComment("ch-select-menu-anchor");
+        menu.parentNode.insertBefore(placeholder, menu);
+        menu._ownerWrapper = wrapper;
+        document.body.appendChild(menu);
+        portaledMenus.set(wrapper, { menu: menu, placeholder: placeholder });
+      }
+      var minW = Math.max(rect.width, 200);
+      var maxAllowedH = Math.max(120, Math.min(260, shouldFlip ? spaceAbove : spaceBelow));
+      menu.classList.add("ch-select-menu-portal", "is-open");
+      menu.classList.toggle("is-up", shouldFlip);
       menu.style.position = "fixed";
       menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - minW - 8)) + "px";
-      menu.style.width = minW + "px";
+      menu.style.width = Math.min(minW, window.innerWidth - 16) + "px";
+      menu.style.maxHeight = maxAllowedH + "px";
       if (shouldFlip) {
         menu.style.top = "auto";
         menu.style.bottom = window.innerHeight - rect.top + 6 + "px";
@@ -482,8 +523,25 @@
     }, 230);
   }
 
-  // Slow-navigation progress bar & skeleton cleanup on bfcache restore
+  // Per-page skeleton detection (GET navigations only) + Action progress modal (POST actions)
   var navSkeletonTimer = null;
+  var actionSlowTimer = null;
+  var actionSafetyTimer = null;
+
+  function detectSkeletonVariant(href) {
+    var path = (href || "").split("?")[0].split("#")[0].toLowerCase();
+    if (/\/builder$/.test(path)) return "builder";
+    if (/\/candidates$/.test(path)) return "candidates";
+    if (/\/voters$/.test(path)) return "voters";
+    if (/\/admin\/audit$/.test(path)) return "audit";
+    if (/\/admin\/team$/.test(path)) return "team";
+    if (/\/ballot$/.test(path)) return "ballot";
+    if (/\/results$/.test(path)) return "results";
+    if (/\/admin(\/|$)/.test(path)) return "dashboard";
+    if (/^\/o\/[^/]+(\/e\/[^/]+)?$/.test(path)) return "portal";
+    return "dashboard";
+  }
+
   function clearNavFeedback() {
     if (navSkeletonTimer) {
       clearTimeout(navSkeletonTimer);
@@ -495,18 +553,55 @@
     if (skel) skel.classList.remove("is-active");
   }
 
-  function startNavFeedback() {
+  function startNavFeedback(href) {
     clearNavFeedback();
     var bar = document.getElementById("pageProgressBar");
     var skel = document.getElementById("navSkeletonOverlay");
     if (bar) bar.classList.add("is-active");
+    if (skel) skel.setAttribute("data-skeleton-active", detectSkeletonVariant(href));
     navSkeletonTimer = setTimeout(function () {
       if (skel) skel.classList.add("is-active");
-    }, 250);
+    }, 320);
+  }
+
+  function hideActionProgress() {
+    if (actionSlowTimer) {
+      clearTimeout(actionSlowTimer);
+      actionSlowTimer = null;
+    }
+    if (actionSafetyTimer) {
+      clearTimeout(actionSafetyTimer);
+      actionSafetyTimer = null;
+    }
+    var modal = document.getElementById("actionProgressModal");
+    if (modal) closeModal(modal, true);
+  }
+
+  function showActionProgress(titleText, messageText, onTimeout) {
+    hideActionProgress();
+    var bar = document.getElementById("pageProgressBar");
+    if (bar) bar.classList.add("is-active");
+    var modal = document.getElementById("actionProgressModal");
+    var titleEl = document.getElementById("actionProgressTitle");
+    var msgEl = document.getElementById("actionProgressMessage");
+    var hintEl = document.getElementById("actionProgressHint");
+    if (titleEl) titleEl.textContent = titleText || "Processing Request";
+    if (msgEl) msgEl.textContent = messageText || "Please wait while we finish your request...";
+    if (hintEl) hintEl.classList.add("hidden");
+    if (modal) openModal(modal);
+    actionSlowTimer = setTimeout(function () {
+      if (hintEl) hintEl.classList.remove("hidden");
+    }, 5000);
+    actionSafetyTimer = setTimeout(function () {
+      hideActionProgress();
+      clearNavFeedback();
+      if (typeof onTimeout === "function") onTimeout();
+    }, 30000);
   }
 
   window.addEventListener("pageshow", function () {
     clearNavFeedback();
+    hideActionProgress();
     document.querySelectorAll('form button[type="submit"][data-submitting="1"], #confirmModalExecute[data-submitting="1"]').forEach(clearButtonLoading);
   });
 
@@ -602,7 +697,7 @@
       });
     }
 
-    // Navigation progress bar + slow-load skeleton overlay
+    // Navigation progress bar + per-page slow-load skeleton overlay (GET links only)
     document.querySelectorAll('a[href^="/"]').forEach(function (link) {
       if (link.hasAttribute("data-no-skeleton")) return;
       if (link.getAttribute("target") === "_blank") return;
@@ -610,7 +705,7 @@
       if (href.charAt(0) !== "/" || href.indexOf("/logout") !== -1 || /\.(pdf|csv)(\?|$)/i.test(href)) return;
       link.addEventListener("click", function (e) {
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        startNavFeedback();
+        startNavFeedback(href);
       });
     });
 
@@ -635,68 +730,64 @@
       }
     });
 
-    // Flash messages: promote danger/error and actionable links/hashes to modal
+    // Flash messages: promote ALL outcomes (success, danger/error, info) to modal so users always see what happened
     document.querySelectorAll(".toast-item").forEach(function (toast) {
-      var fType = (toast.getAttribute("data-flash-type") || "").toLowerCase();
+      var fType = (toast.getAttribute("data-flash-type") || "info").toLowerCase();
       var fMsg = toast.getAttribute("data-flash-msg") || "";
       var inviteMatch = fMsg.match(/(\/o\/[^\s]+\/admin\/accept-invite\?token=[a-f0-9]+)/i);
-      var hashMatch = fMsg.match(/Roll hash:\s*([a-f0-9.]+)/i);
-      var shouldModal = fType === "danger" || fType === "error" || Boolean(inviteMatch) || Boolean(hashMatch);
+      var fm = document.getElementById("flashAlertModal");
 
-      if (shouldModal) {
-        var fm = document.getElementById("flashAlertModal");
-        if (fm) {
-          var card = fm.querySelector(".modal-card");
-          var title = document.getElementById("flashAlertModalTitle");
-          var body = document.getElementById("flashAlertModalMessage");
-          var copyWrap = document.getElementById("flashAlertCopyWrap");
-          var copyVal = document.getElementById("flashAlertCopyValue");
-          var copyBtn = document.getElementById("flashAlertCopyBtn");
-          if (card) {
-            card.classList.remove("modal-tone-danger", "modal-tone-accent");
-            if (fType === "danger" || fType === "error") card.classList.add("modal-tone-danger");
-            else card.classList.add("modal-tone-accent");
-          }
-          if (title) {
-            title.textContent = (fType === "danger" || fType === "error")
-              ? "Action Required"
-              : (inviteMatch ? "Invitation Link Ready" : "Election Locked");
-          }
-          if (body) body.textContent = fMsg;
-          if (copyWrap && copyVal && copyBtn && (inviteMatch || hashMatch)) {
-            var valToCopy = inviteMatch ? (window.location.origin + inviteMatch[1]) : hashMatch[1];
-            copyVal.textContent = valToCopy;
-            copyWrap.classList.remove("hidden");
-            copyBtn.onclick = function () {
-              copyText(valToCopy, function () {
-                copyBtn.textContent = "Copied";
-                copyBtn.classList.add("is-copied");
-              });
-            };
-          } else if (copyWrap) {
-            copyWrap.classList.add("hidden");
-          }
-          toast.remove();
-          openModal(fm);
-          return;
+      if (fm && fMsg !== "") {
+        var card = fm.querySelector(".modal-card");
+        var title = document.getElementById("flashAlertModalTitle");
+        var body = document.getElementById("flashAlertModalMessage");
+        var copyWrap = document.getElementById("flashAlertCopyWrap");
+        var copyVal = document.getElementById("flashAlertCopyValue");
+        var copyBtn = document.getElementById("flashAlertCopyBtn");
+        var closeBtnEl = document.getElementById("flashAlertCloseBtn");
+        var isErr = fType === "danger" || fType === "error";
+        var isSuccess = fType === "success";
+        if (card) {
+          card.classList.remove("modal-tone-danger", "modal-tone-accent", "modal-tone-success", "modal-tone-neutral");
+          if (isErr) card.classList.add("modal-tone-danger");
+          else if (isSuccess || inviteMatch) card.classList.add("modal-tone-success");
+          else card.classList.add("modal-tone-neutral");
         }
+        if (title) {
+          if (isErr) title.textContent = "Action Required";
+          else if (inviteMatch) title.textContent = "Invitation Link Ready";
+          else if (isSuccess) title.textContent = "Done";
+          else title.textContent = "Notice";
+        }
+        if (closeBtnEl) {
+          closeBtnEl.classList.remove("btn-accent", "btn-danger");
+          if (isErr) closeBtnEl.classList.add("btn-danger");
+          else if (isSuccess || inviteMatch) closeBtnEl.classList.add("btn-accent");
+        }
+        if (body) body.textContent = fMsg;
+        if (copyWrap && copyVal && copyBtn && inviteMatch) {
+          var valToCopy = window.location.origin + inviteMatch[1];
+          copyVal.textContent = valToCopy;
+          copyWrap.classList.remove("hidden");
+          copyBtn.textContent = "Copy Link";
+          copyBtn.classList.remove("is-copied");
+          copyBtn.onclick = function () {
+            copyText(valToCopy, function () {
+              copyBtn.textContent = "Copied";
+              copyBtn.classList.add("is-copied");
+            });
+          };
+        } else if (copyWrap) {
+          copyWrap.classList.add("hidden");
+        }
+        toast.remove();
+        openModal(fm);
+        return;
       }
 
       var closeBtn = toast.querySelector(".toast-close");
-      var timer = setTimeout(function () {
-        dismissToast(toast);
-      }, 4500);
-      toast.addEventListener("mouseenter", function () {
-        clearTimeout(timer);
-      });
-      toast.addEventListener("mouseleave", function () {
-        timer = setTimeout(function () {
-          dismissToast(toast);
-        }, 2500);
-      });
       if (closeBtn) {
         closeBtn.addEventListener("click", function () {
-          clearTimeout(timer);
           dismissToast(toast);
         });
       }
@@ -744,7 +835,7 @@
         }
         var btn = quickJumpForm.querySelector('button[type="submit"]');
         if (btn) setButtonLoading(btn, "Opening...");
-        startNavFeedback();
+        startNavFeedback(window.location.pathname);
         window.location.href = "/o/" + encodeURIComponent(slug) + "/admin/login";
       });
     }
@@ -1056,11 +1147,13 @@
       });
     });
 
-    // Close custom dropdowns on outside click, resize, or scrollable container scroll
+    // Close custom dropdowns on outside click (including body-portaled menus), resize, or container scroll
     document.addEventListener("click", function (e) {
-      if (!e.target.closest || !e.target.closest(".ch-select")) {
-        closeAllCustomSelects();
+      var target = e.target;
+      if (target && target.closest && (target.closest(".ch-select") || target.closest(".ch-select-menu-portal"))) {
+        return;
       }
+      closeAllCustomSelects();
     });
     window.addEventListener("resize", function () {
       closeAllCustomSelects();
@@ -1229,9 +1322,12 @@
         var target = pendingForm;
         pendingForm = null;
         var loadText = target.getAttribute("data-loading-text") || "Working...";
-        if (confirmModal) confirmModal.setAttribute("data-modal-locked", "1");
+        var titleText = target.getAttribute("data-confirm-title") || "Processing Action";
+        if (confirmModal) closeModal(confirmModal, true);
         setButtonLoading(confirmExec, loadText);
-        startNavFeedback();
+        showActionProgress(titleText, loadText, function () {
+          clearButtonLoading(confirmExec);
+        });
         target.dataset.confirmed = "1";
         target.submit();
       });
@@ -1260,7 +1356,7 @@
       });
     }
 
-    // Prevent double submissions & show spinner on standard POST forms (slow-network friendly)
+    // Prevent double submissions & show clear progress modal (never page skeleton) on POST forms
     document.querySelectorAll("form").forEach(function (form) {
       if (form.hasAttribute("data-confirm-message") || form.id === "orgQuickJumpForm") return;
       form.addEventListener("submit", function (e) {
@@ -1268,25 +1364,13 @@
         var submitBtn = e.submitter || form.querySelector('button[type="submit"]');
         if (submitBtn && !submitBtn.disabled) {
           var loadText = form.getAttribute("data-loading-text") || "Saving...";
+          var progressTitle = form.getAttribute("data-progress-title") || "Processing Request";
           setButtonLoading(submitBtn, loadText);
-          startNavFeedback();
-          var slowTimer = setTimeout(function () {
-            if (document.contains(submitBtn) && submitBtn.dataset.submitting === "1") {
-              submitBtn.textContent = "";
-              var spin = document.createElement("span");
-              spin.className = "btn-spinner";
-              spin.setAttribute("aria-hidden", "true");
-              submitBtn.appendChild(spin);
-              submitBtn.appendChild(document.createTextNode("Still working — slow connection detected, please wait..."));
-            }
-          }, 5000);
-          setTimeout(function () {
-            clearTimeout(slowTimer);
+          showActionProgress(progressTitle, loadText, function () {
             if (document.contains(submitBtn)) {
               clearButtonLoading(submitBtn);
-              clearNavFeedback();
             }
-          }, 30000);
+          });
         }
       });
     });

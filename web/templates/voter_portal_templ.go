@@ -64,7 +64,7 @@ func VoterPortalPage(
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner hero-banner-brand\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -150,7 +150,7 @@ func VoterPortalPage(
 				return templ_7745c5c3_Err
 			}
 			if el.Status == domain.StatusOpen {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"grid-12\"><div class=\"card-panel col-span-7\"><h3 class=\"panel-title-upper\">How to Cast Your Ballot</h3><div class=\"workflow-list\"><div class=\"step-item\"><div class=\"step-num\">1</div><div><span class=\"step-title\">Enter Name & Email</span> <span class=\"step-sub\">Provide your full name, email, and optional phone number for SMS OTP.</span></div></div><div class=\"step-item\"><div class=\"step-num\">2</div><div><span class=\"step-title\">Verify 6-Digit Security Code</span> <span class=\"step-sub\">Enter the one-time code sent to your email (and phone if provided).</span></div></div><div class=\"step-item\"><div class=\"step-num\">3</div><div><span class=\"step-title\">Cast Anonymous Ballot</span> <span class=\"step-sub\">Make your selections, review them, and seal them into the ballot vault.</span></div></div></div><div class=\"callout-footer\">Your email is only used to check that you are allowed to vote. Your choices are kept completely separate from your identity.</div></div><div class=\"auth-wrap auth-wrap-flat col-span-5\"><div class=\"card-panel auth-card\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"grid-12\"><div class=\"card-panel card-panel-tinted col-span-7\"><h3 class=\"panel-title-upper\">How to Cast Your Ballot</h3><div class=\"workflow-list\"><div class=\"step-item\"><div class=\"step-num\">1</div><div><span class=\"step-title\">Enter Name & Email</span> <span class=\"step-sub\">Provide your full name, email, and optional phone number for SMS OTP.</span></div></div><div class=\"step-item\"><div class=\"step-num\">2</div><div><span class=\"step-title\">Verify 6-Digit Security Code</span> <span class=\"step-sub\">Enter the one-time code sent to your email (and phone if provided).</span></div></div><div class=\"step-item\"><div class=\"step-num\">3</div><div><span class=\"step-title\">Cast Anonymous Ballot</span> <span class=\"step-sub\">Make your selections, review them, and seal them into the ballot vault.</span></div></div></div><div class=\"callout-footer\">Your email is only used to check that you are allowed to vote. Your choices are kept completely separate from your identity.</div></div><div class=\"auth-wrap auth-wrap-flat col-span-5\"><div class=\"card-panel card-panel-accent-top auth-card\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

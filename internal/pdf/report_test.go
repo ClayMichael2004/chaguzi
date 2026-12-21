@@ -21,10 +21,12 @@ func TestRenderCertifiedReport(t *testing.T) {
 	}
 	positions := []PositionResult{
 		{
-			Title:        "Guild President",
-			CategoryName: "Executive",
-			Abstentions:  4,
-			TotalVotes:   92,
+			Title:         "Guild President",
+			CategoryName:  "Executive",
+			EligibleCount: 120,
+			Abstentions:   4,
+			AbsentCount:   24,
+			TotalVotes:    92,
 			Candidates: []CandidateResult{
 				{Rank: 1, Name: "Sarah Wanjiku", Department: "Computing", Votes: 60, Percentage: 65.2},
 				{Rank: 2, Name: "Kevin Omondi", Department: "Engineering", Votes: 32, Percentage: 34.8},

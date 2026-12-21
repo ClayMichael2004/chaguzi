@@ -66,7 +66,7 @@ func AdminCandidatesPage(
 				return templ_7745c5c3_Err
 			}
 			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"grid-12\"><div class=\"card-panel col-span-5\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Add Candidate</h3><p class=\"panel-subtitle\">Register a candidate to a contested position.</p></div></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"grid-12\"><div class=\"card-panel card-panel-tinted col-span-5\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Add Candidate</h3><p class=\"panel-subtitle\">Register a candidate to a contested position.</p></div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -557,9 +557,9 @@ func candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.E
 
 func candidateCardClass(colClass string) string {
 	if colClass != "" {
-		return "card-panel " + colClass
+		return "card-panel card-panel-accent-top " + colClass
 	}
-	return "card-panel"
+	return "card-panel card-panel-accent-top"
 }
 
 var _ = templruntime.GeneratedTemplate

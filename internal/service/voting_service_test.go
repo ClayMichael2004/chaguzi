@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -368,5 +369,34 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 	elRepo.el.Status = domain.StatusClosed
 	if _, err := svc.CastAnonymousBallot(ctx, tenant.ID, elID, castItems); err == nil {
 		t.Fatal("expected cast after election CLOSED to fail")
+	}
+
+	// Re-open and verify explicit already-voted rejection on Step 1 (matching email + name)
+	elRepo.el.Status = domain.StatusOpen
+	prevMailCount := len(mail.Sent)
+	prevSMSCount := len(sms.Sent)
+	_, err = svc.RequestVoterOTP(ctx, tenant, elRepo.el, "Alice Wanjiku", "alice@kabarak.ac.ke", "0712345678", "10.0.0.9")
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "already voted") {
+		t.Fatalf("expected explicit already-voted error on Step 1, got %v", err)
+	}
+	if len(mail.Sent) != prevMailCount || len(sms.Sent) != prevSMSCount {
+		t.Fatal("already-voted voter MUST NOT receive a second OTP email or SMS")
+	}
+
+	// Post-vote confirmation: Alice used email+phone -> receives BOTH SMS and email, idempotent on repeat
+	if err := svc.SendParticipationConfirmation(ctx, tenant, elRepo.el, verifiedVoterID, receipt); err != nil {
+		t.Fatalf("SendParticipationConfirmation failed: %v", err)
+	}
+	if len(mail.Confirmations) != 1 || len(sms.Confirmations) != 1 {
+		t.Fatalf("expected 1 confirmation email and 1 confirmation SMS for Alice, got email=%d sms=%d", len(mail.Confirmations), len(sms.Confirmations))
+	}
+	if sms.Confirmations[0].To != "+254712345678" || mail.Confirmations[0].To != "alice@kabarak.ac.ke" {
+		t.Fatalf("unexpected confirmation targets: email=%s sms=%s", mail.Confirmations[0].To, sms.Confirmations[0].To)
+	}
+	if err := svc.SendParticipationConfirmation(ctx, tenant, elRepo.el, verifiedVoterID, receipt); err != nil {
+		t.Fatalf("second SendParticipationConfirmation failed: %v", err)
+	}
+	if len(mail.Confirmations) != 1 || len(sms.Confirmations) != 1 {
+		t.Fatalf("expected idempotent zero-duplicate confirmation sends, got email=%d sms=%d", len(mail.Confirmations), len(sms.Confirmations))
 	}
 }

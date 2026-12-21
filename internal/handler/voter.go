@@ -31,6 +31,7 @@ type VoterWorkflow interface {
 	BuildPersonalizedBallot(ctx context.Context, tenantID, electionID, voterID uuid.UUID) (service.PersonalizedBallot, error)
 	IssueBlindTokens(ctx context.Context, tenantID, electionID, voterID uuid.UUID, items []service.BlindTokenInput) ([]service.BlindTokenOutput, error)
 	CastAnonymousBallot(ctx context.Context, tenantID, electionID uuid.UUID, items []service.AnonymousCastItem) (string, error)
+	SendParticipationConfirmation(ctx context.Context, tenant domain.Tenant, election domain.Election, voterID uuid.UUID, receiptHash string) error
 }
 
 type VoterHandler struct {
@@ -368,6 +369,38 @@ func (h *VoterHandler) CastBallot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"receipt_hash": receiptHash})
+}
+
+// ConfirmParticipation sends a zero-choice confirmation email/SMS after voting.
+// Deliberately separate from /ballot/cast so the ballot box endpoint stays strictly zero-PII.
+func (h *VoterHandler) ConfirmParticipation(w http.ResponseWriter, r *http.Request) {
+	tenant, el, ok := h.resolveTenantAndElection(w, r)
+	if !ok {
+		return
+	}
+	claims, ok := middleware.CurrentVoter(r.Context())
+	if !ok || claims.ElectionID != el.ID {
+		writeJSONError(w, http.StatusUnauthorized, "voter verification required")
+		return
+	}
+	var body struct {
+		ReceiptHash string `json:"receipt_hash"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid confirmation payload")
+		return
+	}
+	ref := strings.TrimSpace(body.ReceiptHash)
+	if ref == "" {
+		writeJSONError(w, http.StatusBadRequest, "missing receipt reference")
+		return
+	}
+	if err := h.workflow.SendParticipationConfirmation(r.Context(), tenant, el, claims.VoterID, ref); err != nil {
+		slog.Warn("participation_confirmation_delivery_issue", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		writeJSON(w, http.StatusOK, map[string]any{"sent": false})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sent": true})
 }
 
 func (h *VoterHandler) Receipt(w http.ResponseWriter, r *http.Request) {

@@ -18,11 +18,13 @@ type CandidateResult struct {
 }
 
 type PositionResult struct {
-	Title        string
-	CategoryName string
-	Abstentions  int
-	TotalVotes   int
-	Candidates   []CandidateResult
+	Title         string
+	CategoryName  string
+	EligibleCount int
+	Abstentions   int
+	AbsentCount   int
+	TotalVotes    int
+	Candidates    []CandidateResult
 }
 
 // RenderCertifiedReport generates an official pure-Go PDF election results and audit report.
@@ -56,10 +58,15 @@ func RenderCertifiedReport(
 	if manifest.EligibleCount > 0 {
 		turnoutPct = float64(manifest.TurnoutCount) * 100.0 / float64(manifest.EligibleCount)
 	}
-	doc.CellFormat(44, 8, fmt.Sprintf("Eligible: %d", manifest.EligibleCount), "1", 0, "L", true, 0, "")
-	doc.CellFormat(44, 8, fmt.Sprintf("Voters Issued: %d", manifest.TurnoutCount), "1", 0, "L", true, 0, "")
-	doc.CellFormat(44, 8, fmt.Sprintf("Turnout: %.1f%%", turnoutPct), "1", 0, "L", true, 0, "")
-	doc.CellFormat(46, 8, fmt.Sprintf("Ballots Tallied: %d", manifest.BallotsCounted), "1", 1, "L", true, 0, "")
+	absentCount := manifest.EligibleCount - manifest.TurnoutCount
+	if absentCount < 0 {
+		absentCount = 0
+	}
+	doc.CellFormat(34, 8, fmt.Sprintf("Eligible: %d", manifest.EligibleCount), "1", 0, "L", true, 0, "")
+	doc.CellFormat(30, 8, fmt.Sprintf("Voted: %d", manifest.TurnoutCount), "1", 0, "L", true, 0, "")
+	doc.CellFormat(44, 8, fmt.Sprintf("Did Not Vote: %d", absentCount), "1", 0, "L", true, 0, "")
+	doc.CellFormat(32, 8, fmt.Sprintf("Turnout: %.1f%%", turnoutPct), "1", 0, "L", true, 0, "")
+	doc.CellFormat(38, 8, fmt.Sprintf("Ballots Tallied: %d", manifest.BallotsCounted), "1", 1, "L", true, 0, "")
 
 	doc.SetFont("Courier", "", 7.5)
 	doc.CellFormat(0, 6, "Voter Roll SHA-256: "+el.VoterRollHash, "LR", 1, "L", false, 0, "")
@@ -92,6 +99,15 @@ func RenderCertifiedReport(
 		doc.CellFormat(138, 6.5, "Explicit Abstentions", "1", 0, "L", false, 0, "")
 		doc.CellFormat(20, 6.5, fmt.Sprintf("%d", pos.Abstentions), "1", 0, "R", false, 0, "")
 		doc.CellFormat(20, 6.5, "-", "1", 1, "R", false, 0, "")
+		doc.CellFormat(138, 6.5, "Did Not Vote (Absent)", "1", 0, "L", false, 0, "")
+		doc.CellFormat(20, 6.5, fmt.Sprintf("%d", pos.AbsentCount), "1", 0, "R", false, 0, "")
+		doc.CellFormat(20, 6.5, "-", "1", 1, "R", false, 0, "")
+		totalAccounted := pos.TotalVotes + pos.Abstentions + pos.AbsentCount
+		doc.SetFont("Helvetica", "B", 8.5)
+		doc.SetFillColor(242, 247, 244)
+		doc.CellFormat(138, 6.5, "Total Eligible Accounted For", "1", 0, "L", true, 0, "")
+		doc.CellFormat(20, 6.5, fmt.Sprintf("%d", totalAccounted), "1", 0, "R", true, 0, "")
+		doc.CellFormat(20, 6.5, "100.0%", "1", 1, "R", true, 0, "")
 		doc.Ln(4)
 	}
 

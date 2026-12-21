@@ -46,3 +46,22 @@ func (s *BrevoSender) SendOTP(ctx context.Context, msg OTPMessage) error {
 		"api-key": s.apiKey,
 	}, payload, s.retryDelay)
 }
+
+func (s *BrevoSender) SendVoteConfirmation(ctx context.Context, msg VoteConfirmationMessage) error {
+	to, err := ValidateEmail(msg.To)
+	if err != nil {
+		return fmt.Errorf("validate recipient: %w", err)
+	}
+	subject, textBody, htmlBody := RenderVoteConfirmationContent(msg)
+
+	payload := map[string]any{
+		"sender":      map[string]string{"name": s.fromName, "email": s.from},
+		"to":          []map[string]string{{"email": to}},
+		"subject":     subject,
+		"textContent": textBody,
+		"htmlContent": htmlBody,
+	}
+	return httpPostJSON(ctx, s.client, "brevo", s.endpoint, map[string]string{
+		"api-key": s.apiKey,
+	}, payload, s.retryDelay)
+}
