@@ -27,6 +27,9 @@ func Connect(ctx context.Context, databaseURL string) (*Pool, error) {
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
+	// Use unnamed extended-protocol execution so parameterized queries work safely on
+	// Supabase PgBouncer Transaction Pooler (port 6543), AWS RDS Proxy, Neon, and direct Postgres.
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

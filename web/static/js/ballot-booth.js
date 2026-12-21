@@ -10,6 +10,8 @@
     var electionID = booth.getAttribute("data-election-id");
     var electionPub = booth.getAttribute("data-election-pub");
     var storageKey = "chaguzi_pending_ballot_" + electionID;
+    var draftKey = "chaguzi_draft_selections_" + electionID;
+    var networkBanner = document.getElementById("networkStatusBanner");
 
     var selections = {}; // positionID -> { candidateID, candidateName, abstain }
     var sections = Array.prototype.slice.call(document.querySelectorAll(".ballot-position-section"));
@@ -89,6 +91,105 @@
       }
     }
 
+    function updateNetworkBanner() {
+      if (!networkBanner) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        networkBanner.textContent = "You appear to be offline. Your selections are saved on this device — reconnect to cast your vote.";
+        networkBanner.classList.remove("hidden");
+      } else {
+        networkBanner.classList.add("hidden");
+        networkBanner.textContent = "";
+      }
+    }
+    window.addEventListener("offline", updateNetworkBanner);
+    window.addEventListener("online", updateNetworkBanner);
+    updateNetworkBanner();
+
+    function saveDraftSelections() {
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify(selections));
+      } catch (_) {}
+    }
+
+    function restoreDraftSelections() {
+      try {
+        var raw = sessionStorage.getItem(draftKey);
+        if (!raw) return;
+        var saved = JSON.parse(raw);
+        if (!saved || typeof saved !== "object") return;
+        sections.forEach(function (sec) {
+          var posID = sec.getAttribute("data-position-id");
+          var sel = saved[posID];
+          if (!sel) return;
+          if (sel.abstain) {
+            selections[posID] = { candidateID: "", candidateName: "Abstain", abstain: true };
+            refreshSectionUI(posID, "", true);
+          } else if (sel.candidateID) {
+            var btn = sec.querySelector('[data-select-cand][data-cand-id="' + sel.candidateID + '"]');
+            if (btn) {
+              var candName = btn.getAttribute("data-cand-name") || sel.candidateName || "Selected Candidate";
+              selections[posID] = { candidateID: sel.candidateID, candidateName: candName, abstain: false };
+              refreshSectionUI(posID, sel.candidateID, false);
+            }
+          }
+        });
+      } catch (_) {}
+    }
+
+    function delay(ms) {
+      return new Promise(function (resolve) {
+        setTimeout(resolve, ms);
+      });
+    }
+
+    // Slow-network resilient fetch with timeout and automatic retries for idempotent calls.
+    async function fetchJSONWithRetry(url, options, maxAttempts, onRetry) {
+      var attempts = maxAttempts || 3;
+      var backoffs = [1200, 2500, 4000];
+      var lastErr = null;
+      for (var attempt = 1; attempt <= attempts; attempt++) {
+        var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+        try {
+          var reqOpts = Object.assign({}, options);
+          if (controller) reqOpts.signal = controller.signal;
+          var res = await fetch(url, reqOpts);
+          if (timer) clearTimeout(timer);
+          if ((res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429) && attempt < attempts) {
+            if (onRetry) onRetry(attempt + 1, attempts);
+            await delay(backoffs[attempt - 1] || 2500);
+            continue;
+          }
+          var data = {};
+          try {
+            data = await res.json();
+          } catch (_) {
+            if (attempt < attempts) {
+              if (onRetry) onRetry(attempt + 1, attempts);
+              await delay(backoffs[attempt - 1] || 2500);
+              continue;
+            }
+            throw new Error("Received an incomplete response. Please try again.");
+          }
+          return { res: res, data: data };
+        } catch (err) {
+          if (timer) clearTimeout(timer);
+          lastErr = err;
+          var isTimeout = err && err.name === "AbortError";
+          if (attempt < attempts) {
+            if (onRetry) onRetry(attempt + 1, attempts, isTimeout);
+            await delay(backoffs[attempt - 1] || 2500);
+            continue;
+          }
+          if (isTimeout) {
+            throw new Error("Connection timed out on a slow network. Your ballot is safely queued — tap Retry Cast Ballot.");
+          }
+          throw new Error((err && err.message) || "Network interrupted. Your ballot is safely queued — tap Retry Cast Ballot.");
+        }
+      }
+      throw lastErr || new Error("Network error. Please retry.");
+    }
+
     document.querySelectorAll("[data-select-cand]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var posID = btn.getAttribute("data-pos-id");
@@ -96,6 +197,7 @@
         var candName = btn.getAttribute("data-cand-name");
 
         selections[posID] = { candidateID: candID, candidateName: candName, abstain: false };
+        saveDraftSelections();
         refreshSectionUI(posID, candID, false);
         updateProgress();
       });
@@ -105,6 +207,7 @@
       btn.addEventListener("click", function () {
         var posID = btn.getAttribute("data-pos-id");
         selections[posID] = { candidateID: "", candidateName: "Abstain", abstain: true };
+        saveDraftSelections();
         refreshSectionUI(posID, "", true);
         updateProgress();
       });
@@ -221,7 +324,7 @@
       setCastStep("sign", "active");
       showStatus("Confirming your anonymous voting pass...", false);
 
-      var issueRes = await fetch(issueURL, {
+      var issueResult = await fetchJSONWithRetry(issueURL, {
         method: "POST",
         credentials: "same-origin",
         headers: {
@@ -233,8 +336,11 @@
             return { position_id: it.position_id, blinded_msg: it.blinded_msg_b64 };
           })
         })
+      }, 3, function (nextAttempt, total) {
+        showStatus("Slow connection detected — retrying safely (attempt " + nextAttempt + " of " + total + ")...", false);
       });
-      var issueData = await issueRes.json();
+      var issueRes = issueResult.res;
+      var issueData = issueResult.data;
       if (!issueRes.ok || !issueData.signatures) {
         setCastStep("sign", "error");
         throw new Error(issueData.error || "Unable to issue anonymous ballot tokens");
@@ -263,21 +369,27 @@
         };
       });
 
-      // Zero-PII anonymous cast: omit credentials/cookies intentionally
-      var castRes = await fetch(castURL, {
+      // Zero-PII anonymous cast: omit credentials/cookies intentionally (idempotent on exact retry)
+      var castResult = await fetchJSONWithRetry(castURL, {
         method: "POST",
         credentials: "omit",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: castItems })
+      }, 3, function (nextAttempt, total) {
+        showStatus("Slow connection detected — retrying safely (attempt " + nextAttempt + " of " + total + ")...", false);
       });
-      var castData = await castRes.json();
+      var castRes = castResult.res;
+      var castData = castResult.data;
       if (!castRes.ok || !castData.receipt_hash) {
         setCastStep("cast", "error");
         throw new Error(castData.error || "Failed to record sealed ballot");
       }
       setCastStep("cast", "done");
       showStatus("Vote recorded! Opening your confirmation receipt...", false);
-      sessionStorage.removeItem(storageKey);
+      try {
+        sessionStorage.removeItem(storageKey);
+        sessionStorage.removeItem(draftKey);
+      } catch (_) {}
       window.location.href = "/o/" + orgSlug + "/e/" + electionSlug + "/receipt?hash=" + encodeURIComponent(castData.receipt_hash);
     }
 
@@ -363,6 +475,7 @@
       });
     }
 
+    restoreDraftSelections();
     updateProgress();
   });
 })();

@@ -39,6 +39,8 @@ templ VoterBallotPage(
 				</div>
 			</div>
 
+			<div id="networkStatusBanner" class="alert-box warning network-banner hidden" role="status" aria-live="polite"></div>
+
 			if ballot.Voter.TokenIssued {
 				<div class="alert-box info">
 					Your ballot was already started. If your connection dropped while submitting, wait a moment while we finish sending it.
@@ -83,7 +85,7 @@ templ VoterBallotPage(
 							<div class="candidate-card" data-cand-id={ cand.ID.String() }>
 								<div class="candidate-photo-container media-skeleton">
 									if cand.PhotoKey != "" && objStore != nil {
-										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo"/>
+										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo" loading="lazy" decoding="async"/>
 										<div class="candidate-photo-placeholder hidden">{ initials(cand.FullName) }</div>
 									} else {
 										<div class="candidate-photo-placeholder">{ initials(cand.FullName) }</div>

@@ -99,8 +99,31 @@
     });
   }
 
+  function resetProfileModalToView() {
+    var viewPane = document.getElementById("profileViewPane");
+    var editForm = document.getElementById("profileEditForm");
+    var titleEl = document.getElementById("editProfileModalTitle");
+    var subEl = document.getElementById("editProfileModalSubtitle");
+    var preview = document.getElementById("profileAvatarPreview");
+    if (viewPane) viewPane.classList.remove("hidden");
+    if (editForm) {
+      editForm.classList.add("hidden");
+      editForm.reset();
+    }
+    if (preview) {
+      preview.textContent = "";
+      preview.classList.add("hidden");
+      preview.classList.remove("is-error");
+    }
+    if (titleEl) titleEl.textContent = "My Profile";
+    if (subEl) subEl.textContent = "Your administrator account details.";
+  }
+
   function openModal(modal, triggerEl) {
     if (!modal) return;
+    if (modal.id === "editProfileModal") {
+      resetProfileModalToView();
+    }
     if (triggerEl) {
       modalTriggers.set(modal, triggerEl);
     } else if (document.activeElement && document.activeElement !== document.body) {
@@ -132,6 +155,9 @@
     if (!modal) return;
     if (!force && modal.getAttribute("data-modal-locked") === "1") return;
     closeAllCustomSelects();
+    if (modal.id === "editProfileModal") {
+      resetProfileModalToView();
+    }
     modal.classList.remove("active");
     activeModals = activeModals.filter(function (m) {
       return m !== modal;
@@ -1211,7 +1237,30 @@
       });
     }
 
-    // Prevent double submissions & show spinner on standard POST forms
+    // Read-only-first profile modal toggle
+    var enterEditBtn = document.getElementById("enterEditProfileBtn");
+    var cancelEditBtn = document.getElementById("cancelEditProfileBtn");
+    if (enterEditBtn) {
+      enterEditBtn.addEventListener("click", function () {
+        var viewPane = document.getElementById("profileViewPane");
+        var editForm = document.getElementById("profileEditForm");
+        var titleEl = document.getElementById("editProfileModalTitle");
+        var subEl = document.getElementById("editProfileModalSubtitle");
+        var nameInput = document.getElementById("prof_name");
+        if (viewPane) viewPane.classList.add("hidden");
+        if (editForm) editForm.classList.remove("hidden");
+        if (titleEl) titleEl.textContent = "Edit Profile";
+        if (subEl) subEl.textContent = "Update your account details, password, or photo.";
+        if (nameInput) nameInput.focus();
+      });
+    }
+    if (cancelEditBtn) {
+      cancelEditBtn.addEventListener("click", function () {
+        resetProfileModalToView();
+      });
+    }
+
+    // Prevent double submissions & show spinner on standard POST forms (slow-network friendly)
     document.querySelectorAll("form").forEach(function (form) {
       if (form.hasAttribute("data-confirm-message") || form.id === "orgQuickJumpForm") return;
       form.addEventListener("submit", function (e) {
@@ -1221,12 +1270,23 @@
           var loadText = form.getAttribute("data-loading-text") || "Saving...";
           setButtonLoading(submitBtn, loadText);
           startNavFeedback();
+          var slowTimer = setTimeout(function () {
+            if (document.contains(submitBtn) && submitBtn.dataset.submitting === "1") {
+              submitBtn.textContent = "";
+              var spin = document.createElement("span");
+              spin.className = "btn-spinner";
+              spin.setAttribute("aria-hidden", "true");
+              submitBtn.appendChild(spin);
+              submitBtn.appendChild(document.createTextNode("Still working — slow connection detected, please wait..."));
+            }
+          }, 5000);
           setTimeout(function () {
+            clearTimeout(slowTimer);
             if (document.contains(submitBtn)) {
               clearButtonLoading(submitBtn);
               clearNavFeedback();
             }
-          }, 12000);
+          }, 30000);
         }
       });
     });

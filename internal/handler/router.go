@@ -205,7 +205,7 @@ func NewRouter(d RouterDeps) http.Handler {
 	return middleware.RequestID(
 		middleware.StructuredLogger(
 			middleware.RecovererWithRenderer(renderError)(
-				secMW(maintMW(bodyMW(csrfMW(mux)))),
+				middleware.Gzip(secMW(maintMW(bodyMW(csrfMW(mux))))),
 			),
 		),
 	)

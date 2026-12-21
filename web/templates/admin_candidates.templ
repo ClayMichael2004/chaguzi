@@ -134,7 +134,7 @@ templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.
 							<td>
 								if cand.PhotoKey != "" && objStore != nil {
 									<div class="avatar-sm media-skeleton">
-										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="avatar-sm"/>
+										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="avatar-sm" loading="lazy" decoding="async"/>
 										<div class="avatar-sm avatar-fallback hidden">{ initials(cand.FullName) }</div>
 									</div>
 								} else {

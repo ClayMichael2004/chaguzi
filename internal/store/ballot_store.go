@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 
@@ -25,12 +26,29 @@ func NewBallotStore(pool *db.Pool) *BallotStore {
 	return &BallotStore{pool: pool}
 }
 
-// InsertBallots atomically inserts anonymous sealed ballots; duplicate token hashes are rejected.
+// InsertBallots atomically inserts anonymous sealed ballots.
+// If a network retry hits a unique violation (23505) after an earlier commit succeeded,
+// it verifies that every single submitted (position_id, token_hash) already exists with
+// the exact byte-for-byte identical sealed_payload. Any partial match or tampered payload
+// is rejected as a duplicate ballot token.
 func (s *BallotStore) InsertBallots(ctx context.Context, tenantID, electionID uuid.UUID, items []BallotCastItem) error {
 	if len(items) == 0 {
 		return errors.New("empty ballot submission")
 	}
-	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+	seenPositions := make(map[uuid.UUID]struct{}, len(items))
+	seenTokens := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if _, dup := seenPositions[item.PositionID]; dup {
+			return errors.New("duplicate ballot token detected")
+		}
+		if _, dup := seenTokens[item.TokenHash]; dup {
+			return errors.New("duplicate ballot token detected")
+		}
+		seenPositions[item.PositionID] = struct{}{}
+		seenTokens[item.TokenHash] = struct{}{}
+	}
+
+	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
 		batch := &pgx.Batch{}
 		for _, item := range items {
 			batch.Queue(`
@@ -42,15 +60,51 @@ func (s *BallotStore) InsertBallots(ctx context.Context, tenantID, electionID uu
 		defer br.Close()
 		for range items {
 			if _, err := br.Exec(); err != nil {
-				var pgErr *pgconn.PgError
-				if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-					return errors.New("duplicate ballot token detected")
-				}
 				return err
 			}
 		}
 		return br.Close()
 	})
+	if err == nil {
+		return nil
+	}
+
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		return err
+	}
+
+	// Verify exact byte-for-byte idempotent retry in a clean transaction.
+	allMatch := true
+	verifyErr := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		for _, item := range items {
+			var existingPayload []byte
+			qErr := tx.QueryRow(ctx, `
+				SELECT sealed_payload
+				FROM ballots
+				WHERE tenant_id = $1 AND election_id = $2 AND position_id = $3 AND token_hash = $4
+			`, tenantID, electionID, item.PositionID, item.TokenHash).Scan(&existingPayload)
+			if qErr != nil {
+				if errors.Is(qErr, pgx.ErrNoRows) {
+					allMatch = false
+					return nil
+				}
+				return qErr
+			}
+			if !bytes.Equal(existingPayload, item.SealedPayload) {
+				allMatch = false
+				return nil
+			}
+		}
+		return nil
+	})
+	if verifyErr != nil {
+		return verifyErr
+	}
+	if allMatch {
+		return nil
+	}
+	return errors.New("duplicate ballot token detected")
 }
 
 func (s *BallotStore) ListSealedBallots(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.SealedBallot, error) {
