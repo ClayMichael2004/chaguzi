@@ -345,7 +345,7 @@ func (h *AdminReportsHandler) loadTagTurnoutForTenant(ctx context.Context, tenan
 }
 
 func (h *AdminReportsHandler) analyticsCacheKey(tenantID uuid.UUID, selected domain.Election, reportableCount int) string {
-	return fmt.Sprintf("analytics:v1:%s:%s:%s:%d:%d", tenantID, selected.ID, selected.Status, selected.UpdatedAt.Unix(), reportableCount)
+	return fmt.Sprintf("analytics:v2:%s:%s:%s:%d:%d", tenantID, selected.ID, selected.Status, selected.UpdatedAt.Unix(), reportableCount)
 }
 
 func (h *AdminReportsHandler) buildAnalyticsRequest(

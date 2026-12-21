@@ -22,26 +22,29 @@ import numpy as np
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-# Chaguzi Design Tokens
-BRAND_DARK = "#0b3d2c"
-ACCENT = "#059669"
-ACCENT_LIGHT = "#10b981"
-ACCENT_SOFT = "#a7f3d0"
-WARN_AMBER = "#d97706"
-MUTED_SLATE = "#94a3b8"
-LIGHT_SLATE = "#cbd5e1"
-GRID_COLOR = "#e5ece8"
-TEXT_DARK = "#12211b"
-TEXT_MUTED = "#4b6358"
+# High-contrast, colorblind-aware distinct data-visualization palette
+BLUE = "#2563eb"       # Voted / Candidate Votes / Male
+RED = "#ef4444"        # Did Not Vote (Absent)
+ROSE = "#e11d48"       # Female cohort
+ORANGE = "#f97316"     # Turnout % trend line / PWD cohort
+YELLOW = "#f59e0b"     # Explicit Abstentions / Highlight
+PURPLE = "#7c3aed"     # Non-binary / categorical cohort
+CYAN = "#0891b2"       # Categorical cohort
+INDIGO = "#4f46e5"     # Categorical cohort
+GRID_COLOR = "#e2e8f0"
+TEXT_DARK = "#0f172a"
+TEXT_MUTED = "#475569"
 BG_WHITE = "#ffffff"
+AXIS_EDGE = "#cbd5e1"
+COHORT_CYCLE = [CYAN, YELLOW, PURPLE, ORANGE, BLUE, ROSE, INDIGO]
 
 _PLOT_LOCK = threading.Lock()
 
 plt.rcParams.update(
     {
         "font.family": "DejaVu Sans",
-        "axes.edgecolor": "#d1e2da",
-        "axes.linewidth": 0.8,
+        "axes.edgecolor": AXIS_EDGE,
+        "axes.linewidth": 0.9,
         "text.color": TEXT_DARK,
         "axes.labelcolor": TEXT_MUTED,
         "xtick.color": TEXT_MUTED,
@@ -50,6 +53,19 @@ plt.rcParams.update(
         "axes.facecolor": BG_WHITE,
     }
 )
+
+
+def _cohort_color(tag: str, dimension: str, idx: int) -> str:
+    t = (tag or "").strip().lower()
+    if t == "gender:female":
+        return ROSE
+    if t == "gender:male":
+        return BLUE
+    if t == "gender:nonbinary":
+        return PURPLE
+    if t == "group:pwd":
+        return ORANGE
+    return COHORT_CYCLE[idx % len(COHORT_CYCLE)]
 
 
 class CandidateInput(BaseModel):
@@ -175,11 +191,11 @@ def _render_participation_pie(el: ElectionAnalyticsInput) -> str:
     if eligible <= 0:
         ax.text(0.5, 0.5, "No eligible voters recorded", ha="center", va="center", fontsize=11, color=TEXT_MUTED)
         ax.axis("off")
-        ax.set_title("Voter Participation", fontsize=12, fontweight="bold", color=BRAND_DARK, pad=12)
+        ax.set_title("Voter Participation", fontsize=12, fontweight="bold", color=TEXT_DARK, pad=12)
         return _fig_to_b64(fig)
 
     values = np.array([voted, absent], dtype=float)
-    colors = [ACCENT, LIGHT_SLATE]
+    colors = [BLUE, RED]
     wedges, _ = ax.pie(
         values,
         colors=colors,
@@ -187,11 +203,11 @@ def _render_participation_pie(el: ElectionAnalyticsInput) -> str:
         counterclock=False,
         wedgeprops={"width": 0.42, "edgecolor": BG_WHITE, "linewidth": 2.5},
     )
-    ax.text(0, 0.08, f"{turnout_pct:.1f}%", ha="center", va="center", fontsize=22, fontweight="bold", color=BRAND_DARK)
+    ax.text(0, 0.08, f"{turnout_pct:.1f}%", ha="center", va="center", fontsize=22, fontweight="bold", color=TEXT_DARK)
     ax.text(0, -0.16, "Turnout", ha="center", va="center", fontsize=10, color=TEXT_MUTED)
     legend_labels = [
         f"Voted: {voted:,} ({_safe_pct(voted, eligible):.1f}%)",
-        f"Absent: {absent:,} ({_safe_pct(absent, eligible):.1f}%)",
+        f"Absent (Did Not Vote): {absent:,} ({_safe_pct(absent, eligible):.1f}%)",
     ]
     ax.legend(
         wedges,
@@ -202,7 +218,7 @@ def _render_participation_pie(el: ElectionAnalyticsInput) -> str:
         fontsize=9.5,
         ncol=1,
     )
-    ax.set_title(f"Participation Breakdown (Eligible: {eligible:,})", fontsize=11.5, fontweight="bold", color=BRAND_DARK, pad=10)
+    ax.set_title(f"Participation Breakdown (Eligible: {eligible:,})", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=10)
     return _fig_to_b64(fig)
 
 
@@ -224,21 +240,21 @@ def _render_position_distribution(el: ElectionAnalyticsInput) -> str:
     fig, ax = plt.subplots(figsize=(8.0, fig_h))
     y = np.arange(len(labels))
 
-    ax.barh(y, votes_arr, height=0.58, color=BRAND_DARK, label="Candidate Votes")
-    ax.barh(y, abst_arr, height=0.58, left=votes_arr, color=WARN_AMBER, label="Explicit Abstentions")
-    ax.barh(y, abs_arr, height=0.58, left=votes_arr + abst_arr, color=LIGHT_SLATE, label="Did Not Vote (Absent)")
+    ax.barh(y, votes_arr, height=0.58, color=BLUE, label="Candidate Votes")
+    ax.barh(y, abst_arr, height=0.58, left=votes_arr, color=YELLOW, label="Explicit Abstentions")
+    ax.barh(y, abs_arr, height=0.58, left=votes_arr + abst_arr, color=RED, label="Did Not Vote (Absent)")
 
     totals = votes_arr + abst_arr + abs_arr
     max_total = float(np.max(totals)) if len(totals) > 0 and np.max(totals) > 0 else 1.0
     for i, total in enumerate(totals):
         if total > 0:
-            ax.text(total + max_total * 0.015, y[i], f"{int(total):,}", va="center", fontsize=8.5, color=TEXT_MUTED)
+            ax.text(total + max_total * 0.015, y[i], f"{int(total):,}", va="center", fontsize=8.5, fontweight="bold", color=TEXT_DARK)
 
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=9.2)
     ax.set_xlim(0, max_total * 1.14)
     ax.set_xlabel("Eligible Voters Accounted For", fontsize=9.2)
-    ax.set_title("Per-Position Ballot Distribution (Votes, Abstentions & Absent)", fontsize=11.5, fontweight="bold", color=BRAND_DARK, pad=12)
+    ax.set_title("Per-Position Ballot Distribution (Votes, Abstentions & Absent)", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=12)
     ax.grid(axis="x", color=GRID_COLOR, linestyle="-", linewidth=0.7)
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
@@ -261,30 +277,28 @@ def _render_demographic_turnout(el: ElectionAnalyticsInput) -> str:
             color=TEXT_MUTED,
         )
         ax.axis("off")
-        ax.set_title("Demographic & Inclusion Turnout", fontsize=11.5, fontweight="bold", color=BRAND_DARK, pad=10)
+        ax.set_title("Demographic & Inclusion Turnout", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=10)
         return _fig_to_b64(fig)
 
     demos_sorted = sorted(demos, key=lambda d: (_safe_pct(d.voted, d.eligible), d.eligible))
     labels = [f"{d.label} ({d.dimension})" if d.dimension in ("Gender", "Inclusion & Accessibility") else d.label for d in demos_sorted]
     labels = [lbl[:34] for lbl in labels]
     pcts = np.array([_safe_pct(d.voted, d.eligible) for d in demos_sorted], dtype=float)
-    bar_colors = [
-        ACCENT if d.dimension == "Gender" else (BRAND_DARK if d.dimension == "Inclusion & Accessibility" else ACCENT_LIGHT)
-        for d in demos_sorted
-    ]
+    bar_colors = [_cohort_color(d.tag, d.dimension, idx) for idx, d in enumerate(demos_sorted)]
 
     fig_h = max(3.2, 0.56 * len(labels) + 1.4)
     fig, ax = plt.subplots(figsize=(6.8, fig_h))
     y = np.arange(len(labels))
     ax.barh(y, pcts, height=0.58, color=bar_colors)
     for i, d in enumerate(demos_sorted):
-        ax.text(min(100.0, pcts[i]) + 1.8, y[i], f"{pcts[i]:.1f}% ({d.voted}/{d.eligible})", va="center", fontsize=8.4, color=TEXT_DARK)
+        ax.text(min(100.0, pcts[i]) + 1.8, y[i], f"{pcts[i]:.1f}% ({d.voted}/{d.eligible})", va="center", fontsize=8.4, fontweight="bold", color=TEXT_DARK)
 
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=9)
     ax.set_xlim(0, 128)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
     ax.set_xlabel("Turnout Rate (%)", fontsize=9.2)
-    ax.set_title("Turnout by Gender, PWD & Group", fontsize=11.5, fontweight="bold", color=BRAND_DARK, pad=12)
+    ax.set_title("Turnout by Gender, PWD & Group", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=12)
     ax.grid(axis="x", color=GRID_COLOR, linestyle="-", linewidth=0.7)
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
@@ -307,8 +321,8 @@ def _render_inter_election_trend(elections: List[ElectionAnalyticsInput]) -> str
     x = np.arange(len(labels))
     width = 0.36
     fig, ax1 = plt.subplots(figsize=(8.0, 4.0))
-    ax1.bar(x - width / 2, voted, width, label="Voted", color=ACCENT)
-    ax1.bar(x + width / 2, absent, width, label="Absent (Did Not Vote)", color=LIGHT_SLATE)
+    ax1.bar(x - width / 2, voted, width, label="Voted", color=BLUE)
+    ax1.bar(x + width / 2, absent, width, label="Absent (Did Not Vote)", color=RED)
     ax1.set_ylabel("Number of Voters", fontsize=9.2, color=TEXT_MUTED)
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=9, rotation=12 if len(labels) > 4 else 0, ha="right" if len(labels) > 4 else "center")
@@ -317,17 +331,17 @@ def _render_inter_election_trend(elections: List[ElectionAnalyticsInput]) -> str
     ax1.spines["top"].set_visible(False)
 
     ax2 = ax1.twinx()
-    ax2.plot(x, turnout_pcts, color=BRAND_DARK, marker="o", linewidth=2.2, markersize=6, label="Turnout %")
-    ax2.set_ylim(0, 112)
-    ax2.set_ylabel("Turnout Rate (%)", fontsize=9.2, color=BRAND_DARK)
+    ax2.plot(x, turnout_pcts, color=ORANGE, marker="o", linewidth=2.4, markersize=7, label="Turnout %")
+    ax2.set_ylim(0, 114)
+    ax2.set_ylabel("Turnout Rate (%)", fontsize=9.2, color=ORANGE)
     ax2.spines["top"].set_visible(False)
     for i, pct in enumerate(turnout_pcts):
-        ax2.text(x[i], pct + 3.5, f"{pct:.1f}%", ha="center", fontsize=8.3, fontweight="bold", color=BRAND_DARK)
+        ax2.text(x[i], pct + 3.8, f"{pct:.1f}%", ha="center", fontsize=8.5, fontweight="bold", color=ORANGE)
 
     h1, l1 = ax1.get_legend_handles_labels()
     h2, l2 = ax2.get_legend_handles_labels()
     ax1.legend(h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3, frameon=False, fontsize=8.8)
-    ax1.set_title("Inter-Election Turnout & Absentee Comparison", fontsize=11.5, fontweight="bold", color=BRAND_DARK, pad=12)
+    ax1.set_title("Inter-Election Turnout & Absentee Comparison", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=12)
     return _fig_to_b64(fig)
 
 
@@ -345,7 +359,6 @@ def _render_inter_election_cohort(elections: List[ElectionAnalyticsInput]) -> Op
     if len(elections) < 2 or not top_tags:
         return None
 
-    palette = [BRAND_DARK, ACCENT, WARN_AMBER, ACCENT_LIGHT]
     x = np.arange(len(elections))
     width = 0.78 / max(1, len(top_tags))
     fig, ax = plt.subplots(figsize=(8.0, 3.8))
@@ -356,13 +369,16 @@ def _render_inter_election_cohort(elections: List[ElectionAnalyticsInput]) -> Op
             match = next((d for d in el.demographics if d.tag == tag), None)
             vals.append(_safe_pct(match.voted, match.eligible) if match else 0.0)
         offset = (idx - (len(top_tags) - 1) / 2.0) * width
-        ax.bar(x + offset, vals, width * 0.92, label=tag_labels[tag], color=palette[idx % len(palette)])
+        bars = ax.bar(x + offset, vals, width * 0.92, label=tag_labels[tag], color=_cohort_color(tag, "", idx))
+        for bar, val in zip(bars, vals):
+            if val > 0:
+                ax.text(bar.get_x() + bar.get_width() / 2.0, val + 2.0, f"{val:.0f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=TEXT_DARK)
 
     ax.set_xticks(x)
     ax.set_xticklabels([e.title[:18] for e in elections], fontsize=9)
-    ax.set_ylim(0, 112)
+    ax.set_ylim(0, 114)
     ax.set_ylabel("Turnout Rate (%)", fontsize=9.2)
-    ax.set_title("Inter-Election Cohort Turnout Comparison", fontsize=11.5, fontweight="bold", color=BRAND_DARK, pad=12)
+    ax.set_title("Inter-Election Cohort Turnout Comparison", fontsize=11.5, fontweight="bold", color=TEXT_DARK, pad=12)
     ax.grid(axis="y", color=GRID_COLOR, linestyle="-", linewidth=0.7)
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
