@@ -139,7 +139,21 @@ templ AdminDashboardPage(
 						<div>
 							<h3 class="panel-title">{ active.Election.Title }</h3>
 							<div class="portal-link-row">
-								<span class="muted-text">Voter Portal:</span>
+								<span class="muted-text">Org Voter Hub:</span>
+								<a href={ templ.SafeURL("/o/" + org.Slug) } class="text-link">
+									<code class="mono-inline">/o/{ org.Slug }</code>
+								</a>
+								<button
+									type="button"
+									class="btn-copy"
+									data-copy-text={ "/o/" + org.Slug }
+									data-copy-absolute="1"
+								>
+									Copy Hub
+								</button>
+							</div>
+							<div class="portal-link-row">
+								<span class="muted-text">Direct Ballot Link:</span>
 								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug) } class="text-link">
 									<code class="mono-inline">/o/{ org.Slug }/e/{ active.Election.Slug }</code>
 								</a>

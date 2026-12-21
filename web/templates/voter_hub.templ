@@ -1,0 +1,141 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+)
+
+templ OrgVoterHubPage(
+	meta PageMeta,
+	org domain.Tenant,
+	openElections []domain.Election,
+	upcomingElections []domain.Election,
+	certifiedElections []domain.Election,
+) {
+	@Layout(meta) {
+		<div class="hero-banner">
+			<div class="hero-top-row">
+				<div class="hero-tag-row">
+					<span class="hero-tag">{ org.Name }</span>
+					<span class="badge-status CERTIFIED">Official Voting Portal</span>
+				</div>
+				<div class="hero-verify-meta">
+					Verification: <strong class="hero-verify-accent">Email / SMS OTP</strong>
+				</div>
+			</div>
+			<div>
+				<h2 class="hero-title">{ org.Name } Elections</h2>
+				<p class="hero-desc">
+					Select an active election below. Enter your full name, email address, and optional phone number to receive a one-time verification code before casting your anonymous ballot.
+				</p>
+			</div>
+			<div class="hero-metrics">
+				<div>
+					<div class="metric-lbl">Open Elections</div>
+					<div class="metric-val metric-val-accent">{ fmt.Sprintf("%d Active", len(openElections)) }</div>
+				</div>
+				<div>
+					<div class="metric-lbl">Upcoming</div>
+					<div class="metric-val">{ fmt.Sprintf("%d Scheduled", len(upcomingElections)) }</div>
+				</div>
+				<div>
+					<div class="metric-lbl">Certified Results</div>
+					<div class="metric-val">{ fmt.Sprintf("%d Published", len(certifiedElections)) }</div>
+				</div>
+			</div>
+		</div>
+
+		if len(openElections) == 0 && len(upcomingElections) == 0 && len(certifiedElections) == 0 {
+			@EmptyState("No Published Elections", "There are no open, upcoming, or certified elections for this organization right now.")
+		}
+
+		if len(openElections) > 0 {
+			<div class="category-section">
+				<div class="section-header">
+					<span>Open for Voting</span>
+					<span class="section-meta">{ fmt.Sprintf("%d Election(s)", len(openElections)) }</span>
+				</div>
+				<div class="grid-12">
+					for _, el := range openElections {
+						<div class="card-panel col-span-6">
+							<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+								<div>
+									<h3 class="panel-title">{ el.Title }</h3>
+									if el.Description != "" {
+										<p class="muted-text" style="margin-top:4px;">{ el.Description }</p>
+									}
+								</div>
+								<div style="display:flex;gap:6px;flex-wrap:wrap;">
+									@StatusBadge(el.Status)
+									if el.IsSandbox {
+										@SandboxBadge()
+									}
+								</div>
+							</div>
+							<div style="margin-top:16px;">
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="btn-primary btn-accent btn-inline">Verify & Vote</a>
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+
+		if len(upcomingElections) > 0 {
+			<div class="category-section">
+				<div class="section-header">
+					<span>Upcoming Elections</span>
+					<span class="section-meta">{ fmt.Sprintf("%d Election(s)", len(upcomingElections)) }</span>
+				</div>
+				<div class="grid-12">
+					for _, el := range upcomingElections {
+						<div class="card-panel col-span-6">
+							<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+								<div>
+									<h3 class="panel-title">{ el.Title }</h3>
+									if el.Description != "" {
+										<p class="muted-text" style="margin-top:4px;">{ el.Description }</p>
+									}
+								</div>
+								@StatusBadge(el.Status)
+							</div>
+							<p class="muted-text">Voter roll and ballot are locked. Voting opens when polls start.</p>
+							<div style="margin-top:14px;">
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug) } class="cat-pill">Preview Candidates</a>
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+
+		if len(certifiedElections) > 0 {
+			<div class="category-section">
+				<div class="section-header">
+					<span>Certified Results</span>
+					<span class="section-meta">{ fmt.Sprintf("%d Election(s)", len(certifiedElections)) }</span>
+				</div>
+				<div class="grid-12">
+					for _, el := range certifiedElections {
+						<div class="card-panel col-span-6">
+							<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+								<div>
+									<h3 class="panel-title">{ el.Title }</h3>
+									if el.Description != "" {
+										<p class="muted-text" style="margin-top:4px;">{ el.Description }</p>
+									}
+								</div>
+								@StatusBadge(el.Status)
+							</div>
+							<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results") } class="nav-btn">View Official Results</a>
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="cat-pill">Download PDF</a>
+							</div>
+						</div>
+					}
+				</div>
+			</div>
+		}
+	}
+}
