@@ -333,7 +333,7 @@ func CertifiedResultsPage(
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "\" class=\"avatar-lg\"><div class=\"avatar-lg avatar-fallback hidden\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "\" class=\"avatar-lg\" loading=\"lazy\" decoding=\"async\"><div class=\"avatar-lg avatar-fallback hidden\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

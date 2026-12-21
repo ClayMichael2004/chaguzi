@@ -227,9 +227,9 @@ templ Layout(meta PageMeta) {
 							</div>
 							<div class="sidebar-footer-actions">
 								if meta.Sidebar.HasProfileModal {
-									<button type="button" class="sidebar-action-btn" data-modal-open="editProfileModal" title="Edit Profile">Profile</button>
+									<button type="button" class="sidebar-action-btn" data-modal-open="editProfileModal" title="My Profile">Profile</button>
 								} else {
-									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?open=profile") } class="sidebar-action-btn" title="Edit Profile">Profile</a>
+									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?open=profile") } class="sidebar-action-btn" title="My Profile">Profile</a>
 								}
 								<form action={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/logout") } method="POST" class="sidebar-logout-form">
 									@CSRFField()

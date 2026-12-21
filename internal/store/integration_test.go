@@ -101,7 +101,15 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		t.Fatal("expected DB trigger to block DELETE FROM ballots")
 	}
 
-	// Duplicate ballot token MUST be rejected by batched InsertBallots while OPEN
+	// Identical byte-for-byte ballot retry MUST succeed idempotently (slow-network safety)
+	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher")}}); err != nil {
+		t.Fatalf("expected identical byte-for-byte ballot retry to succeed idempotently, got: %v", err)
+	}
+	if gotCount, err := bs.CountBallots(ctx, t1.ID, e1.ID); err != nil || gotCount != 1 {
+		t.Fatalf("expected idempotent retry to leave ballot count at 1, got count=%d err=%v", gotCount, err)
+	}
+
+	// Duplicate ballot token with different payload MUST be rejected by batched InsertBallots while OPEN
 	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher2")}}); err == nil {
 		t.Fatal("expected duplicate ballot token error from batched InsertBallots")
 	}

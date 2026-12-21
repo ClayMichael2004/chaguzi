@@ -502,7 +502,7 @@ func VoterPortalPage(
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
-							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\" class=\"candidate-photo\"><div class=\"candidate-photo-placeholder hidden\">")
+							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\" class=\"candidate-photo\" loading=\"lazy\" decoding=\"async\"><div class=\"candidate-photo-placeholder hidden\">")
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}

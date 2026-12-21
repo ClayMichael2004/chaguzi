@@ -202,7 +202,7 @@ templ VoterPortalPage(
 							<div class="candidate-card cand-item-card" data-preview-item="1" data-name={ strings.ToLower(cand.FullName) } data-position={ strings.ToLower(p.Position.Title) }>
 								<div class="candidate-photo-container media-skeleton">
 									if cand.PhotoKey != "" && objStore != nil {
-										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo"/>
+										<img src={ objStore.PublicURL(cand.PhotoKey) } alt={ cand.FullName } class="candidate-photo" loading="lazy" decoding="async"/>
 										<div class="candidate-photo-placeholder hidden">{ initials(cand.FullName) }</div>
 									} else {
 										<div class="candidate-photo-placeholder">{ initials(cand.FullName) }</div>

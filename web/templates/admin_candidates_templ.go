@@ -351,7 +351,7 @@ func candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.E
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "\" class=\"avatar-sm\"><div class=\"avatar-sm avatar-fallback hidden\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "\" class=\"avatar-sm\" loading=\"lazy\" decoding=\"async\"><div class=\"avatar-sm avatar-fallback hidden\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

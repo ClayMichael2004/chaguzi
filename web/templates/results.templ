@@ -98,7 +98,7 @@ templ CertifiedResultsPage(
 							<div class="leaderboard-rank">{ fmt.Sprintf("%d", cand.Rank) }</div>
 							if cand.PhotoURL != "" {
 								<div class="avatar-lg media-skeleton">
-									<img src={ cand.PhotoURL } alt={ cand.Name } class="avatar-lg"/>
+									<img src={ cand.PhotoURL } alt={ cand.Name } class="avatar-lg" loading="lazy" decoding="async"/>
 									<div class="avatar-lg avatar-fallback hidden">{ initials(cand.Name) }</div>
 								</div>
 							} else {

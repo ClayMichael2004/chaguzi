@@ -317,19 +317,58 @@ templ AdminDashboardPage(
 			</div>
 		}
 
-		<!-- Edit Profile Modal -->
+		<!-- My Profile Modal (Read-only by default) -->
 		<div class="modal-overlay" id="editProfileModal" role="dialog" aria-modal="true" aria-labelledby="editProfileModalTitle">
 			<div class="modal-card">
 				<div class="modal-header">
 					<div class="modal-header-text">
-						<h3 class="modal-title" id="editProfileModalTitle">Edit Profile</h3>
-						<p class="modal-subtitle">Update your account details and avatar.</p>
+						<h3 class="modal-title" id="editProfileModalTitle">My Profile</h3>
+						<p class="modal-subtitle" id="editProfileModalSubtitle">Your administrator account details.</p>
 					</div>
 					<button type="button" class="close-btn" data-modal-close="1" aria-label="Close modal">
 						@CloseIcon()
 					</button>
 				</div>
-				<form action={ templ.SafeURL("/o/" + org.Slug + "/admin/profile") } method="POST" enctype="multipart/form-data" data-loading-text="Saving profile...">
+				<div id="profileViewPane">
+					<div class="modal-body">
+						<div class="profile-summary-head">
+							if avatarURL != "" {
+								<img src={ avatarURL } alt={ adminUser.FullName } class="profile-avatar-lg"/>
+							} else {
+								<div class="profile-avatar-lg avatar-fallback">{ initials(adminUser.FullName) }</div>
+							}
+							<div class="profile-summary-meta">
+								<strong class="profile-summary-name">{ adminUser.FullName }</strong>
+								<span class="profile-summary-email">{ adminUser.Email }</span>
+								<span class="badge-status COMPLETED">{ humanAdminRole(adminUser.Role) }</span>
+							</div>
+						</div>
+						<div class="readonly-grid profile-readonly-grid">
+							<div>
+								<span class="readonly-label">Full Name</span>
+								<div class="readonly-val">{ adminUser.FullName }</div>
+							</div>
+							<div>
+								<span class="readonly-label">Email Address</span>
+								<div class="readonly-val">{ adminUser.Email }</div>
+							</div>
+							<div>
+								<span class="readonly-label">Role</span>
+								<div class="readonly-val">{ humanAdminRole(adminUser.Role) }</div>
+							</div>
+							<div>
+								<span class="readonly-label">Organization</span>
+								<div class="readonly-val">{ org.Name }</div>
+							</div>
+						</div>
+						<p class="form-hint profile-readonly-note">Account details are read-only until you choose Edit Profile.</p>
+					</div>
+					<div class="modal-footer">
+						<button type="button" class="btn-primary btn-secondary btn-inline" data-modal-close="1">Close</button>
+						<button type="button" class="btn-primary btn-accent btn-inline" id="enterEditProfileBtn">Edit Profile</button>
+					</div>
+				</div>
+				<form id="profileEditForm" class="hidden" action={ templ.SafeURL("/o/" + org.Slug + "/admin/profile") } method="POST" enctype="multipart/form-data" data-loading-text="Saving profile...">
 					@CSRFField()
 					<div class="modal-body">
 						<div class="form-group">
@@ -351,8 +390,8 @@ templ AdminDashboardPage(
 						</div>
 					</div>
 					<div class="modal-footer">
-						<button type="button" class="btn-primary btn-secondary" data-modal-close="1">Cancel</button>
-						<button type="submit" class="btn-primary">Save Changes</button>
+						<button type="button" class="btn-primary btn-secondary btn-inline" id="cancelEditProfileBtn">Cancel</button>
+						<button type="submit" class="btn-primary btn-accent btn-inline">Save Changes</button>
 					</div>
 				</form>
 			</div>
@@ -567,6 +606,19 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 				</div>
 			</div>
 		</div>
+	}
+}
+
+func humanAdminRole(role domain.OrgRole) string {
+	switch role {
+	case domain.RoleOwner:
+		return "Owner"
+	case domain.RoleReturningOfficer:
+		return "Returning Officer"
+	case domain.RoleObserver:
+		return "Observer"
+	default:
+		return string(role)
 	}
 }
 
