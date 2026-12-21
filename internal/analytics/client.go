@@ -125,6 +125,7 @@ type AnalyzeResponse struct {
 type Client struct {
 	baseURL    string
 	apiSecret  string
+	cacheTTL   time.Duration
 	httpClient *http.Client
 
 	inflightMu sync.Mutex
@@ -138,6 +139,16 @@ type inflightCall struct {
 }
 
 func NewClient(baseURL, apiSecret string) *Client {
+	return NewClientWithOptions(baseURL, apiSecret, 4*time.Second, defaultCacheTTL)
+}
+
+func NewClientWithOptions(baseURL, apiSecret string, timeout, cacheTTL time.Duration) *Client {
+	if timeout <= 0 {
+		timeout = 4 * time.Second
+	}
+	if cacheTTL <= 0 {
+		cacheTTL = defaultCacheTTL
+	}
 	tr := &http.Transport{
 		MaxIdleConns:        32,
 		MaxIdleConnsPerHost: 16,
@@ -146,8 +157,9 @@ func NewClient(baseURL, apiSecret string) *Client {
 	return &Client{
 		baseURL:   strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		apiSecret: strings.TrimSpace(apiSecret),
+		cacheTTL:  cacheTTL,
 		httpClient: &http.Client{
-			Timeout:   4 * time.Second,
+			Timeout:   timeout,
 			Transport: tr,
 		},
 	}
@@ -219,8 +231,12 @@ func (c *Client) computeAndCache(ctx context.Context, cacheStore cache.Store, ca
 	}
 
 	if cacheStore != nil && cacheKey != "" {
+		ttl := defaultCacheTTL
+		if c != nil && c.cacheTTL > 0 {
+			ttl = c.cacheTTL
+		}
 		if raw, err := json.Marshal(res); err == nil {
-			_ = cacheStore.Set(ctx, cacheKey, string(raw), defaultCacheTTL)
+			_ = cacheStore.Set(ctx, cacheKey, string(raw), ttl)
 		}
 	}
 	return res

@@ -317,3 +317,20 @@ func TestVoteConfirmationFormattingAndSenders(t *testing.T) {
 		t.Fatalf("expected Brevo confirmation SMS to include code, got %q", content)
 	}
 }
+
+func TestConfigurablePhoneCountryCodeAndEndpoints(t *testing.T) {
+	orig := DefaultPhoneCountryCode()
+	t.Cleanup(func() { SetDefaultPhoneCountryCode(orig) })
+
+	SetDefaultPhoneCountryCode("+256")
+	got, err := NormalizePhone("0712345678")
+	if err != nil || got != "+256712345678" {
+		t.Fatalf("expected +256712345678 with country code 256, got %q (%v)", got, err)
+	}
+
+	bs := NewBrevoSender("k", "from@example.org", "Org")
+	bs.SetEndpoint("https://proxy.example.org/brevo")
+	if bs.endpoint != "https://proxy.example.org/brevo" {
+		t.Fatalf("expected Brevo endpoint override, got %q", bs.endpoint)
+	}
+}

@@ -41,6 +41,22 @@ COHORT_CYCLE = [CYAN, YELLOW, PURPLE, ORANGE, BLUE, ROSE, INDIGO]
 
 _PLOT_LOCK = threading.Lock()
 
+
+def _env_int(name: str, default: int, min_val: int, max_val: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        v = int(raw)
+    except ValueError:
+        return default
+    return max(min_val, min(max_val, v))
+
+
+MAX_ELECTIONS = _env_int("ANALYTICS_MAX_ELECTIONS", 100, 1, 1000)
+MAX_POSITIONS = _env_int("ANALYTICS_MAX_POSITIONS", 100, 1, 500)
+CHART_DPI = _env_int("ANALYTICS_CHART_DPI", 160, 72, 300)
+
 plt.rcParams.update(
     {
         "font.family": "DejaVu Sans",
@@ -104,14 +120,14 @@ class ElectionAnalyticsInput(BaseModel):
     voted: int = 0
     absent: int = 0
     ballots_counted: int = 0
-    positions: List[PositionInput] = Field(default_factory=list, max_length=100)
+    positions: List[PositionInput] = Field(default_factory=list, max_length=MAX_POSITIONS)
     demographics: List[DemographicInput] = Field(default_factory=list, max_length=250)
 
 
 class AnalyzeRequest(BaseModel):
     org_name: str = Field(default="Organization", max_length=200)
     selected_election: Optional[ElectionAnalyticsInput] = None
-    elections: List[ElectionAnalyticsInput] = Field(default_factory=list, max_length=100)
+    elections: List[ElectionAnalyticsInput] = Field(default_factory=list, max_length=MAX_ELECTIONS)
 
 
 app = FastAPI(title="Chaguzi Analytics API", version="1.0.0")
@@ -149,7 +165,7 @@ def _sub_dec(a: float, b: float) -> float:
 def _fig_to_b64(fig: plt.Figure) -> str:
     buf = io.BytesIO()
     try:
-        fig.savefig(buf, format="png", dpi=160, bbox_inches="tight", facecolor=BG_WHITE)
+        fig.savefig(buf, format="png", dpi=CHART_DPI, bbox_inches="tight", facecolor=BG_WHITE)
         return base64.b64encode(buf.getvalue()).decode("ascii")
     finally:
         plt.close(fig)
@@ -430,7 +446,10 @@ def healthz() -> Dict[str, str]:
 
 @app.post("/v1/analyze")
 def analyze(req: AnalyzeRequest, x_analytics_key: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+    env = os.environ.get("CHAGUZI_ENV", "development").strip().lower()
     expected = os.environ.get("ANALYTICS_API_SECRET", "").strip()
+    if env == "production" and not expected:
+        raise HTTPException(status_code=503, detail="ANALYTICS_API_SECRET must be configured in production")
     if expected:
         if not x_analytics_key or not hmac.compare_digest(x_analytics_key, expected):
             raise HTTPException(status_code=401, detail="invalid analytics API key")

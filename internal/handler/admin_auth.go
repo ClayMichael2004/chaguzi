@@ -2,8 +2,11 @@ package handler
 
 import (
 	"context"
+	crand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -41,12 +44,28 @@ type AdminUserRepo interface {
 
 // dummyPasswordHash prevents user-enumeration timing leaks on missing/inactive accounts.
 var dummyPasswordHash = func() string {
-	h, err := crypto.HashPassword("dummy-timing-equalizer-password")
+	buf := make([]byte, 16)
+	_, _ = crand.Read(buf)
+	h, err := crypto.HashPassword(hex.EncodeToString(buf))
 	if err != nil {
 		return ""
 	}
 	return h
 }()
+
+func (h *AdminAuthHandler) otpTTL() time.Duration {
+	if h.cfg != nil && h.cfg.OTPTTL > 0 {
+		return h.cfg.OTPTTL
+	}
+	return adminOTPTTL
+}
+
+func (h *AdminAuthHandler) adminSessionTTL() time.Duration {
+	if h.cfg != nil && h.cfg.AdminSessionTTL > 0 {
+		return h.cfg.AdminSessionTTL
+	}
+	return adminSessionHours * time.Hour
+}
 
 type otpCacheEntry struct {
 	TenantID uuid.UUID `json:"t"`
@@ -169,8 +188,9 @@ func (h *AdminAuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		CodeHash: crypto.HashOTP(h.cfg.OTPPepper, scope, code),
 		Purpose:  "admin_2fa",
 	}
+	ttl := h.otpTTL()
 	rawEntry, _ := json.Marshal(entry)
-	if err := h.cache.Set(r.Context(), "otp:admin2fa:"+challengeID, string(rawEntry), adminOTPTTL); err != nil {
+	if err := h.cache.Set(r.Context(), "otp:admin2fa:"+challengeID, string(rawEntry), ttl); err != nil {
 		renderErr(http.StatusInternalServerError, "Unable to store verification challenge.")
 		return
 	}
@@ -180,7 +200,7 @@ func (h *AdminAuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		OrgName:   tenant.Name,
 		Purpose:   "Administrator Sign-In Code",
 		Code:      code,
-		ExpiresIn: "10 minutes",
+		ExpiresIn: fmt.Sprintf("%d minutes", int(ttl.Minutes())),
 	}); err != nil {
 		renderErr(http.StatusBadGateway, "Unable to deliver verification email.")
 		return
@@ -191,7 +211,7 @@ func (h *AdminAuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		UserID:    user.ID,
 		Purpose:   "admin_2fa",
 		Subject:   challengeID,
-		ExpiresAt: time.Now().Add(adminOTPTTL).Unix(),
+		ExpiresAt: time.Now().Add(ttl).Unix(),
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     middleware.PendingCookieName,
@@ -200,7 +220,7 @@ func (h *AdminAuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		Secure:   h.cfg.CookieSecure,
 		SameSite: http.SameSiteStrictMode,
-		MaxAge:   int(adminOTPTTL.Seconds()),
+		MaxAge:   int(ttl.Seconds()),
 	})
 
 	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/verify-otp", http.StatusSeeOther)
@@ -259,7 +279,7 @@ func (h *AdminAuthHandler) VerifyOTPSubmit(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		updated, _ := json.Marshal(entry)
-		_ = h.cache.Set(r.Context(), cacheKey, string(updated), adminOTPTTL)
+		_ = h.cache.Set(r.Context(), cacheKey, string(updated), h.otpTTL())
 		renderErr(http.StatusUnauthorized, "Invalid verification code.")
 		return
 	}
@@ -272,13 +292,14 @@ func (h *AdminAuthHandler) VerifyOTPSubmit(w http.ResponseWriter, r *http.Reques
 		renderErr(http.StatusInternalServerError, "Unable to establish session.")
 		return
 	}
+	sessionTTL := h.adminSessionTTL()
 	sessionHash := crypto.HashIdentifier(h.cfg.OTPPepper, rawSession)
-	if err := h.users.CreateAdminSession(r.Context(), tenant.ID, entry.UserID, sessionHash, time.Now().Add(adminSessionHours*time.Hour)); err != nil {
+	if err := h.users.CreateAdminSession(r.Context(), tenant.ID, entry.UserID, sessionHash, time.Now().Add(sessionTTL)); err != nil {
 		renderErr(http.StatusInternalServerError, "Unable to save session.")
 		return
 	}
 
-	middleware.SetAdminCookie(w, tenant.Slug, rawSession, h.cfg.CookieSecure)
+	middleware.SetAdminCookieWithTTL(w, tenant.Slug, rawSession, sessionTTL, h.cfg.CookieSecure)
 	if h.audit != nil {
 		_ = h.audit.Append(r.Context(), tenant.ID, nil, &entry.UserID, "admin", "ADMIN_LOGIN_SUCCESS", map[string]any{})
 	}

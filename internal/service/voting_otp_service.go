@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math/big"
 	"strings"
@@ -101,6 +102,8 @@ type VotingService struct {
 	kek          []byte
 	otpPepper    []byte
 	voterIPLimit int64
+	otpTTL       time.Duration
+	sessionTTL   time.Duration
 
 	// Bounded O(1) cache of immutable PUBLIC keys/verifiers only.
 	// Private signing keys are NEVER cached so DestroyPositionSigningKeys takes effect immediately.
@@ -113,6 +116,34 @@ func (s *VotingService) SetVoterIPRateLimit(limit int64) {
 	if limit > 0 {
 		s.voterIPLimit = limit
 	}
+}
+
+// SetOTPTTL configures the lifetime of voter OTP challenges.
+func (s *VotingService) SetOTPTTL(ttl time.Duration) {
+	if ttl > 0 {
+		s.otpTTL = ttl
+	}
+}
+
+// SetVoterSessionTTL configures the lifetime of cached voter notification channels.
+func (s *VotingService) SetVoterSessionTTL(ttl time.Duration) {
+	if ttl > 0 {
+		s.sessionTTL = ttl
+	}
+}
+
+func (s *VotingService) effectiveOTPTTL() time.Duration {
+	if s.otpTTL > 0 {
+		return s.otpTTL
+	}
+	return voterOTPTTL
+}
+
+func (s *VotingService) effectiveSessionTTL() time.Duration {
+	if s.sessionTTL > 0 {
+		return s.sessionTTL
+	}
+	return 30 * time.Minute
 }
 
 func NewVotingService(
@@ -233,8 +264,10 @@ func (s *VotingService) RequestVoterOTP(
 		Email:      email,
 		Phone:      phone,
 	}
+	otpTTL := s.effectiveOTPTTL()
+	expiresLabel := fmt.Sprintf("%d minutes", int(otpTTL.Minutes()))
 	raw, _ := json.Marshal(rec)
-	if err := s.cache.Set(ctx, "otp:voter:"+challengeID, string(raw), voterOTPTTL); err != nil {
+	if err := s.cache.Set(ctx, "otp:voter:"+challengeID, string(raw), otpTTL); err != nil {
 		return "", err
 	}
 
@@ -243,7 +276,7 @@ func (s *VotingService) RequestVoterOTP(
 		OrgName:   tenant.Name,
 		Purpose:   election.Title + " Verification Code",
 		Code:      code,
-		ExpiresIn: "10 minutes",
+		ExpiresIn: expiresLabel,
 	}); err != nil {
 		// Preserve anti-enumeration response while surfacing sanitized delivery failure in logs.
 		log.Printf("[otp] email delivery failed for election %s: %v", election.ID, err)
@@ -254,7 +287,7 @@ func (s *VotingService) RequestVoterOTP(
 			OrgName:   tenant.Name,
 			Purpose:   election.Title + " Verification Code",
 			Code:      code,
-			ExpiresIn: "10 minutes",
+			ExpiresIn: expiresLabel,
 		}); err != nil {
 			log.Printf("[otp] sms delivery failed for election %s: %v", election.ID, err)
 		}
@@ -292,7 +325,7 @@ func (s *VotingService) VerifyVoterOTP(ctx context.Context, tenantID, electionID
 			return uuid.Nil, errors.New("too many invalid attempts; request a new verification code")
 		}
 		updated, _ := json.Marshal(rec)
-		_ = s.cache.Set(ctx, cacheKey, string(updated), voterOTPTTL)
+		_ = s.cache.Set(ctx, cacheKey, string(updated), s.effectiveOTPTTL())
 		return uuid.Nil, errors.New("invalid verification code")
 	}
 
@@ -300,7 +333,7 @@ func (s *VotingService) VerifyVoterOTP(ctx context.Context, tenantID, electionID
 	if rec.Email != "" || rec.Phone != "" {
 		chanKey := "voter:chan:" + tenantID.String() + ":" + electionID.String() + ":" + rec.VoterID.String()
 		chanRaw, _ := json.Marshal(voterChannelRecord{Email: rec.Email, Phone: rec.Phone})
-		_ = s.cache.Set(ctx, chanKey, string(chanRaw), 30*time.Minute)
+		_ = s.cache.Set(ctx, chanKey, string(chanRaw), s.effectiveSessionTTL())
 	}
 	return rec.VoterID, nil
 }

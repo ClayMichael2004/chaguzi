@@ -29,6 +29,13 @@ func (v *TurnstileVerifier) Enabled() bool {
 	return v.secretKey != ""
 }
 
+// SetEndpoint overrides the Turnstile siteverify URL when non-empty.
+func (v *TurnstileVerifier) SetEndpoint(endpoint string) {
+	if u := strings.TrimSpace(endpoint); u != "" {
+		v.endpoint = u
+	}
+}
+
 func (v *TurnstileVerifier) Verify(ctx context.Context, token, remoteIP string) (bool, error) {
 	if !v.Enabled() {
 		return true, nil

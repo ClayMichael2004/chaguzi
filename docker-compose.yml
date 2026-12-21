@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: chaguzi
-      POSTGRES_PASSWORD: chaguzi_dev_password
-      POSTGRES_DB: chaguzi
+      POSTGRES_USER: ${POSTGRES_USER:-chaguzi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chaguzi_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-chaguzi}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chaguzi -d chaguzi"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-chaguzi} -d $${POSTGRES_DB:-chaguzi}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -34,7 +34,7 @@ services:
         condition: service_healthy
     environment:
       CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
-      DATABASE_URL: postgres://chaguzi:chaguzi_dev_password@postgres:5432/chaguzi?sslmode=disable
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-chaguzi}:${POSTGRES_PASSWORD:-chaguzi_dev_password}@postgres:5432/${POSTGRES_DB:-chaguzi}?sslmode=disable}
       SESSION_SECRET: ${SESSION_SECRET:-change-this-to-at-least-32-random-characters-in-prod}
       KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
       OTP_PEPPER: ${OTP_PEPPER:-change-this-otp-pepper-in-production}
@@ -42,15 +42,20 @@ services:
   analytics:
     build: ./services/analytics
     environment:
+      CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
       ANALYTICS_API_SECRET: ${ANALYTICS_API_SECRET:-}
+      PORT: ${ANALYTICS_PORT:-8090}
+      ANALYTICS_MAX_ELECTIONS: ${ANALYTICS_MAX_ELECTIONS:-100}
+      ANALYTICS_MAX_POSITIONS: ${ANALYTICS_MAX_POSITIONS:-100}
+      ANALYTICS_CHART_DPI: ${ANALYTICS_CHART_DPI:-160}
     ports:
-      - "${ANALYTICS_PORT:-8090}:8090"
+      - "${ANALYTICS_PORT:-8090}:${ANALYTICS_PORT:-8090}"
     restart: unless-stopped
 
   chaguzi:
     build: .
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "${APP_PORT:-8080}:${PORT:-8080}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,13 +65,16 @@ services:
         condition: service_completed_successfully
     environment:
       CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
-      ANALYTICS_URL: ${ANALYTICS_URL:-http://analytics:8090}
+      ANALYTICS_URL: ${ANALYTICS_URL:-http://analytics:${ANALYTICS_PORT:-8090}}
       ANALYTICS_API_SECRET: ${ANALYTICS_API_SECRET:-}
-      PORT: "8080"
-      BASE_URL: ${BASE_URL:-http://localhost:8080}
-      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:8080/media}
+      ANALYTICS_TIMEOUT_SECONDS: ${ANALYTICS_TIMEOUT_SECONDS:-4}
+      ANALYTICS_CACHE_TTL_MINUTES: ${ANALYTICS_CACHE_TTL_MINUTES:-15}
+      HOST: ${HOST:-}
+      PORT: ${PORT:-8080}
+      BASE_URL: ${BASE_URL:-http://localhost:${APP_PORT:-8080}}
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:${APP_PORT:-8080}/media}
       MAINTENANCE_MODE: ${MAINTENANCE_MODE:-false}
-      DATABASE_URL: ${DATABASE_URL:-postgres://chaguzi:chaguzi_dev_password@postgres:5432/chaguzi?sslmode=disable}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-chaguzi}:${POSTGRES_PASSWORD:-chaguzi_dev_password}@postgres:5432/${POSTGRES_DB:-chaguzi}?sslmode=disable}
       DB_MAX_CONNS: ${DB_MAX_CONNS:-30}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       SESSION_SECRET: ${SESSION_SECRET:-change-this-to-at-least-32-random-characters-in-prod}
@@ -78,14 +86,26 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       MAX_INFLIGHT_REQUESTS: ${MAX_INFLIGHT_REQUESTS:-1024}
       VOTER_IP_RATE_LIMIT: ${VOTER_IP_RATE_LIMIT:-1500}
+      HTTP_READ_TIMEOUT_SECONDS: ${HTTP_READ_TIMEOUT_SECONDS:-20}
+      HTTP_WRITE_TIMEOUT_SECONDS: ${HTTP_WRITE_TIMEOUT_SECONDS:-30}
+      HTTP_IDLE_TIMEOUT_SECONDS: ${HTTP_IDLE_TIMEOUT_SECONDS:-60}
+      SHUTDOWN_TIMEOUT_SECONDS: ${SHUTDOWN_TIMEOUT_SECONDS:-10}
+      ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-8}
+      VOTER_SESSION_MINUTES: ${VOTER_SESSION_MINUTES:-30}
+      OTP_TTL_MINUTES: ${OTP_TTL_MINUTES:-10}
+      TENANT_CACHE_TTL_SECONDS: ${TENANT_CACHE_TTL_SECONDS:-30}
+      DEFAULT_PHONE_COUNTRY_CODE: ${DEFAULT_PHONE_COUNTRY_CODE:-254}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_API_URL: ${RESEND_API_URL:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_API_URL: ${BREVO_API_URL:-}
+      BREVO_SMS_API_URL: ${BREVO_SMS_API_URL:-}
       BREVO_SMS_SENDER: ${BREVO_SMS_SENDER:-Chaguzi}
       EMAIL_FROM: ${EMAIL_FROM:-no-reply@mail.chaguzi.app}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Chaguzi Voting Portal}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
-      LOCAL_STORAGE_DIR: /app/local_media
+      LOCAL_STORAGE_DIR: ${LOCAL_STORAGE_DIR:-/app/local_media}
       S3_BUCKET: ${S3_BUCKET:-}
       S3_REGION: ${S3_REGION:-auto}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -93,6 +113,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_VERIFY_URL: ${TURNSTILE_VERIFY_URL:-}
       PII_PURGE_INTERVAL_MINUTES: ${PII_PURGE_INTERVAL_MINUTES:-60}
     volumes:
       - mediadata:/app/local_media

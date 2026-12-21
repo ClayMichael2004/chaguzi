@@ -100,6 +100,13 @@ func VerifyPayload(secret []byte, token string, out any) error {
 }
 
 func SetAdminCookie(w http.ResponseWriter, orgSlug, rawToken string, secure bool) {
+	SetAdminCookieWithTTL(w, orgSlug, rawToken, 8*time.Hour, secure)
+}
+
+func SetAdminCookieWithTTL(w http.ResponseWriter, orgSlug, rawToken string, ttl time.Duration, secure bool) {
+	if ttl <= 0 {
+		ttl = 8 * time.Hour
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     AdminCookieName,
 		Value:    rawToken,
@@ -107,7 +114,7 @@ func SetAdminCookie(w http.ResponseWriter, orgSlug, rawToken string, secure bool
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
-		MaxAge:   8 * 3600,
+		MaxAge:   int(ttl.Seconds()),
 	})
 }
 
@@ -124,6 +131,13 @@ func ClearAdminCookie(w http.ResponseWriter, orgSlug string, secure bool) {
 }
 
 func SetVoterCookie(w http.ResponseWriter, secret []byte, orgSlug, electionSlug string, claims VoterClaims, secure bool) error {
+	return SetVoterCookieWithTTL(w, secret, orgSlug, electionSlug, claims, 30*time.Minute, secure)
+}
+
+func SetVoterCookieWithTTL(w http.ResponseWriter, secret []byte, orgSlug, electionSlug string, claims VoterClaims, ttl time.Duration, secure bool) error {
+	if ttl <= 0 {
+		ttl = 30 * time.Minute
+	}
 	val, err := SignPayload(secret, claims)
 	if err != nil {
 		return err
@@ -135,7 +149,7 @@ func SetVoterCookie(w http.ResponseWriter, secret []byte, orgSlug, electionSlug 
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
-		MaxAge:   1800,
+		MaxAge:   int(ttl.Seconds()),
 	})
 	return nil
 }

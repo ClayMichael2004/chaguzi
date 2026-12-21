@@ -52,10 +52,13 @@ func NewRouter(d RouterDeps) http.Handler {
 	}
 
 	turnstile := middleware.NewTurnstileVerifier(cfg.TurnstileSecretKey)
+	turnstile.SetEndpoint(cfg.TurnstileVerifyURL)
 	limiter := cache.NewRateLimiter(d.Cache)
 
 	electionSvc := service.NewElectionService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.AuditStore, cfg.KeyEncryptionKey)
 	votingSvc := service.NewVotingService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.Cache, d.Mailer, cfg.KeyEncryptionKey, cfg.OTPPepper)
+	votingSvc.SetOTPTTL(cfg.OTPTTL)
+	votingSvc.SetVoterSessionTTL(cfg.VoterSessionTTL)
 	voterIPLimit := cfg.VoterIPRateLimit
 	if voterIPLimit <= 0 {
 		voterIPLimit = 1500
@@ -78,7 +81,7 @@ func NewRouter(d RouterDeps) http.Handler {
 	results := NewResultsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Storage)
 	analyticsClient := d.Analytics
 	if analyticsClient == nil {
-		analyticsClient = analytics.NewClient(cfg.AnalyticsURL, cfg.AnalyticsAPISecret)
+		analyticsClient = analytics.NewClientWithOptions(cfg.AnalyticsURL, cfg.AnalyticsAPISecret, cfg.AnalyticsTimeout, cfg.AnalyticsCacheTTL)
 	}
 	adminReports := NewAdminReportsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Cache, analyticsClient, d.Storage)
 	auditH := NewAuditHandler(cfg, d.AuditStore, tallySvc, d.PurgeService, d.Storage)
@@ -140,7 +143,11 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.HandleFunc("GET /", pub.Landing)
 	mux.HandleFunc("POST /setup", pub.SetupOrg)
 
-	cachedTenants := middleware.NewCachedTenantLookup(d.TenantStore, 30*time.Second)
+	tenantCacheTTL := cfg.TenantCacheTTL
+	if tenantCacheTTL <= 0 {
+		tenantCacheTTL = 30 * time.Second
+	}
+	cachedTenants := middleware.NewCachedTenantLookup(d.TenantStore, tenantCacheTTL)
 	withTenant := middleware.RequireTenant(cachedTenants, baseDomain)
 	withAnyAdmin := func(h http.HandlerFunc) http.Handler {
 		return withTenant(middleware.RequireAdmin(d.TenantStore, cfg.OTPPepper,

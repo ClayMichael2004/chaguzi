@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,13 @@ func NewResendSender(apiKey, from, fromName string) *ResendSender {
 		endpoint:   "https://api.resend.com/emails",
 		client:     newMailerHTTPClient(),
 		retryDelay: 250 * time.Millisecond,
+	}
+}
+
+// SetEndpoint overrides the Resend API endpoint when non-empty.
+func (s *ResendSender) SetEndpoint(url string) {
+	if u := strings.TrimSpace(url); u != "" {
+		s.endpoint = u
 	}
 }
 
