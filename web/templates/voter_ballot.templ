@@ -41,7 +41,7 @@ templ VoterBallotPage(
 
 			if ballot.Voter.TokenIssued {
 				<div class="alert-box info">
-					A ballot token has already been issued for your verification record. If your browser was interrupted mid-submission, wait a moment while it finishes automatically.
+					Your ballot was already started. If your connection dropped while submitting, wait a moment while we finish sending it.
 				</div>
 			}
 
@@ -170,15 +170,15 @@ templ VoterBallotPage(
 						<div id="castProgressSteps" class="cast-steps hidden" aria-live="polite">
 							<div class="cast-step" data-cast-step="encrypt">
 								<span class="cast-step-marker" aria-hidden="true"></span>
-								<span>Encrypting selections & blinding tokens locally</span>
+								<span>Securing your choices on your device</span>
 							</div>
 							<div class="cast-step" data-cast-step="sign">
 								<span class="cast-step-marker" aria-hidden="true"></span>
-								<span>Issuing blind signatures from election authority</span>
+								<span>Confirming your anonymous voting pass</span>
 							</div>
 							<div class="cast-step" data-cast-step="cast">
 								<span class="cast-step-marker" aria-hidden="true"></span>
-								<span>Unblinding & sealing ballot into anonymous vault</span>
+								<span>Sealing your vote into the ballot box</span>
 							</div>
 						</div>
 						<div id="castStatusBanner" class="alert-box info hidden" aria-live="polite"></div>
@@ -210,10 +210,10 @@ templ VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, rec
 					</div>
 					<h2 class="auth-title">Your Anonymous Ballot is Sealed</h2>
 					<p class="receipt-desc">
-						Your vote for <strong>{ el.Title }</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.
+						Your vote for <strong>{ el.Title }</strong> has been verified and safely recorded in the private ballot box. Candidate choices are not printed on this receipt to protect your privacy.
 					</p>
 					<div class="receipt-hash-box">
-						<span class="field-kicker">Ballot Vault Receipt Hash</span>
+						<span class="field-kicker">Vote Confirmation Code</span>
 						<div class="copy-box">
 							<div class="mono-hash">{ receiptHash }</div>
 							<button type="button" class="btn-copy" data-copy-text={ receiptHash }>Copy Hash</button>

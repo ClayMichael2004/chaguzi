@@ -72,7 +72,7 @@ templ AdminCandidatesPage(
 									class="form-control"
 									data-image-preview="candPhotoPreview"
 								/>
-								<p class="form-hint">EXIF metadata is stripped automatically on upload. SVG files are blocked.</p>
+								<p class="form-hint">JPEG or PNG photo up to 4 MB. Extra photo data is cleaned automatically for safety.</p>
 								<div id="candPhotoPreview" class="upload-preview-box hidden" aria-live="polite"></div>
 							</div>
 							<div class="form-push-bottom">
@@ -103,7 +103,7 @@ templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.
 					<h3 class="panel-title">Registered Candidates</h3>
 					<span class="count-pill">{ fmt.Sprintf("%d", len(candidates)) }</span>
 				</div>
-				<p class="panel-subtitle">Approved candidates listed by position. Live vote counts are never shown here.</p>
+				<p class="panel-subtitle">Approved candidates listed by position. Vote counts are hidden until voting closes and results are published.</p>
 			</div>
 			if len(candidates) > 0 {
 				<div class="search-wrap table-filter-wrap">

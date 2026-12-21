@@ -928,7 +928,7 @@
         var maxBytes = 4 * 1024 * 1024;
         if (!allowed) {
           box.classList.add("is-error");
-          box.textContent = "Unsupported file type. Upload a JPEG or PNG image (SVG files are blocked).";
+          box.textContent = "Please upload a JPEG or PNG photo (SVG files are not allowed).";
           input.value = "";
           return;
         }

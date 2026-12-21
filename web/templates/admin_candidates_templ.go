@@ -159,7 +159,7 @@ func AdminCandidatesPage(
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</select></div><div class=\"form-group\"><label for=\"cand_dept\">Department / Cohort</label> <input type=\"text\" id=\"cand_dept\" name=\"department\" placeholder=\"e.g. School of Computing\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"cand_motto\">Manifesto / Motto</label> <input type=\"text\" id=\"cand_motto\" name=\"motto\" placeholder=\"Short candidate statement\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"cand_photo\">Candidate Photo (JPEG/PNG, max 4MB)</label> <input type=\"file\" id=\"cand_photo\" name=\"photo\" accept=\"image/jpeg,image/png\" class=\"form-control\" data-image-preview=\"candPhotoPreview\"><p class=\"form-hint\">EXIF metadata is stripped automatically on upload. SVG files are blocked.</p><div id=\"candPhotoPreview\" class=\"upload-preview-box hidden\" aria-live=\"polite\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary btn-accent\">Add Candidate</button></div></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</select></div><div class=\"form-group\"><label for=\"cand_dept\">Department / Cohort</label> <input type=\"text\" id=\"cand_dept\" name=\"department\" placeholder=\"e.g. School of Computing\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"cand_motto\">Manifesto / Motto</label> <input type=\"text\" id=\"cand_motto\" name=\"motto\" placeholder=\"Short candidate statement\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"cand_photo\">Candidate Photo (JPEG/PNG, max 4MB)</label> <input type=\"file\" id=\"cand_photo\" name=\"photo\" accept=\"image/jpeg,image/png\" class=\"form-control\" data-image-preview=\"candPhotoPreview\"><p class=\"form-hint\">JPEG or PNG photo up to 4 MB. Extra photo data is cleaned automatically for safety.</p><div id=\"candPhotoPreview\" class=\"upload-preview-box hidden\" aria-live=\"polite\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary btn-accent\">Add Candidate</button></div></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -274,7 +274,7 @@ func candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.E
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</span></div><p class=\"panel-subtitle\">Approved candidates listed by position. Live vote counts are never shown here.</p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</span></div><p class=\"panel-subtitle\">Approved candidates listed by position. Vote counts are hidden until voting closes and results are published.</p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

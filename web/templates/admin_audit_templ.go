@@ -54,20 +54,20 @@ func AdminAuditPage(
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"page-header\"><div class=\"page-header-main\"><h2 class=\"page-title\">Tamper-Evident Audit Log</h2><p class=\"page-subtitle\">Append-only SHA-256 hash chain for ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"page-header\"><div class=\"page-header-main\"><h2 class=\"page-title\">Activity & Security Log</h2><p class=\"page-subtitle\">Permanent record of admin actions for ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(org.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_audit.templ`, Line: 21, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_audit.templ`, Line: 21, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, ". Voter choices are never recorded here.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, ". Voter choices are never saved here.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -85,7 +85,7 @@ func AdminAuditPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" method=\"POST\" data-confirm-title=\"Run PII Retention Sweep\" data-confirm-message=\"Erase plain emails and full names for all certified elections past their retention window? This cannot be undone.\" data-confirm-tone=\"danger\" data-confirm-label=\"Run Retention Sweep\" data-loading-text=\"Sweeping expired PII...\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" method=\"POST\" data-confirm-title=\"Clean Up Old Voter Details\" data-confirm-message=\"Remove stored emails and full names from completed elections past their cleanup period? This cannot be undone.\" data-confirm-tone=\"danger\" data-confirm-label=\"Clean Up Now\" data-loading-text=\"Cleaning up old voter details...\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -93,22 +93,22 @@ func AdminAuditPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<button type=\"submit\" class=\"btn-primary btn-secondary btn-inline\">Run PII Retention Sweep</button></form></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<button type=\"submit\" class=\"btn-primary btn-secondary btn-inline\">Clean Up Old Voter Details</button></form></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div><div class=\"grid-12\"><div class=\"stat-card col-span-6\"><div class=\"stat-label\">Chain Verification</div><div class=\"stat-value stat-value-badge\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</div><div class=\"grid-12\"><div class=\"stat-card col-span-6\"><div class=\"stat-label\">Record Integrity</div><div class=\"stat-value stat-value-badge\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if chainValid {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<span class=\"badge-status COMPLETED\">Hash Chain Verified</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<span class=\"badge-status COMPLETED\">All Records Verified</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<span class=\"badge-status FAILED\">Chain Mismatch</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<span class=\"badge-status FAILED\">Integrity Warning</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -126,7 +126,7 @@ func AdminAuditPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</div></div></div><div class=\"card-panel\"><div class=\"panel-header panel-header-tight\"><div><div class=\"panel-title-row\"><h3 class=\"panel-title\">Audit Chain Ledger</h3><span class=\"count-pill\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</div></div></div><div class=\"card-panel\"><div class=\"panel-header panel-header-tight\"><div><div class=\"panel-title-row\"><h3 class=\"panel-title\">Activity History</h3><span class=\"count-pill\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -139,7 +139,7 @@ func AdminAuditPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</span></div><p class=\"panel-subtitle\">Chronological entries protected against updates or deletions. Click Inspect to read full JSON details.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</span></div><p class=\"panel-subtitle\">Every admin change is logged here permanently. Click View to see full event details.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -157,7 +157,7 @@ func AdminAuditPage(
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</div><div class=\"table-responsive\"><table class=\"table-custom\" id=\"auditTable\" data-preview-limit=\"15\" data-preview-step=\"25\" data-preview-noun=\"events\"><thead><tr><th>#</th><th>Action</th><th>Actor Role</th><th>Details</th><th>Entry Hash</th><th>Timestamp (UTC)</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</div><div class=\"table-responsive\"><table class=\"table-custom\" id=\"auditTable\" data-preview-limit=\"15\" data-preview-step=\"25\" data-preview-noun=\"events\"><thead><tr><th>#</th><th>Action</th><th>Actor Role</th><th>Details</th><th>Record Code</th><th>Timestamp (UTC)</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -279,7 +279,7 @@ func AdminAuditPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "\">Inspect</button></div></td><td><code class=\"mono-inline\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "\">View</button></div></td><td><code class=\"mono-inline\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -24,7 +24,7 @@ templ AdminVotersPage(
 					<div class="panel-header panel-header-tight">
 						<div>
 							<h3 class="panel-title">Import Voter Roll CSV</h3>
-							<p class="panel-subtitle">Bulk import eligible voters with optional eligibility tags.</p>
+							<p class="panel-subtitle">Upload a spreadsheet list of approved voters with optional group labels.</p>
 						</div>
 					</div>
 					<form
@@ -123,8 +123,8 @@ templ AdminVotersPage(
 						<tr>
 							<th>Voter Email</th>
 							<th>Name</th>
-							<th>Eligibility Tags</th>
-							<th>Ballot Issued</th>
+							<th>Voter Groups</th>
+							<th>Voting Status</th>
 							if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
 								<th>Action</th>
 							}
@@ -160,9 +160,9 @@ templ AdminVotersPage(
 								</td>
 								<td>
 									if v.TokenIssued {
-										<span class="badge-status COMPLETED">Issued</span>
+										<span class="badge-status COMPLETED">Voted</span>
 									} else {
-										<span class="badge-status SANDBOX">Pending</span>
+										<span class="badge-status SANDBOX">Not Yet</span>
 									}
 								</td>
 								if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {

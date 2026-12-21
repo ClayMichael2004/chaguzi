@@ -219,7 +219,7 @@
       var castURL = "/o/" + orgSlug + "/e/" + electionSlug + "/ballot/cast";
 
       setCastStep("sign", "active");
-      showStatus("Requesting anonymous blind signatures from election authority...", false);
+      showStatus("Confirming your anonymous voting pass...", false);
 
       var issueRes = await fetch(issueURL, {
         method: "POST",
@@ -242,7 +242,7 @@
       setCastStep("sign", "done");
 
       setCastStep("cast", "active");
-      showStatus("Unblinding signatures and sealing ballot into anonymous vault...", false);
+      showStatus("Sealing your vote into the ballot box...", false);
 
       var sigByPos = {};
       issueData.signatures.forEach(function (s) {
@@ -276,7 +276,7 @@
         throw new Error(castData.error || "Failed to record sealed ballot");
       }
       setCastStep("cast", "done");
-      showStatus("Ballot sealed! Loading your anonymous receipt...", false);
+      showStatus("Vote recorded! Opening your confirmation receipt...", false);
       sessionStorage.removeItem(storageKey);
       window.location.href = "/o/" + orgSlug + "/e/" + electionSlug + "/receipt?hash=" + encodeURIComponent(castData.receipt_hash);
     }
@@ -314,7 +314,7 @@
         }
         resetCastSteps();
         setCastStep("encrypt", "active");
-        showStatus("Generating blind tokens and encrypting your selections locally...", false);
+        showStatus("Securing your choices on your device...", false);
 
         try {
           var pending = loadPending();

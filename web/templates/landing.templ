@@ -4,27 +4,27 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 	@Layout(meta) {
 		<div class="hero-banner">
 			<div class="hero-top-row">
-				<span class="hero-tag">Chaguzi Multi-Tenant Voting</span>
-				<span class="badge-status CERTIFIED">Institutional Edition</span>
+				<span class="hero-tag">Chaguzi Institutional Voting</span>
+				<span class="badge-status CERTIFIED">Official Edition</span>
 			</div>
 			<div>
-				<h2 class="hero-title">Run verifiable, anonymous institutional elections</h2>
+				<h2 class="hero-title">Run fair, private elections for your organization</h2>
 				<p class="hero-desc">
-					Built for schools, universities, SACCOs, and organizations. Voters verify with their email and a one-time code, and ballots are separated mathematically from voter identities.
+					Built for schools, universities, SACCOs, and organizations. Voters confirm their identity with a quick email or SMS code, and every vote stays completely private and anonymous.
 				</p>
 			</div>
 			<div class="hero-metrics">
 				<div>
 					<div class="metric-lbl">Voter Access</div>
-					<div class="metric-val">Email + 6-Digit OTP</div>
+					<div class="metric-val">Email or SMS Code</div>
 				</div>
 				<div>
-					<div class="metric-lbl">Tenant Isolation</div>
-					<div class="metric-val">PostgreSQL Row-Level Security</div>
+					<div class="metric-lbl">Organization Privacy</div>
+					<div class="metric-val">Private Organization Spaces</div>
 				</div>
 				<div>
 					<div class="metric-lbl">Ballot Privacy</div>
-					<div class="metric-val metric-val-accent">Blind-Signed Anonymous Vault</div>
+					<div class="metric-val metric-val-accent">Private & Anonymous Voting</div>
 				</div>
 			</div>
 		</div>
@@ -49,9 +49,9 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 							<input type="text" id="org_name" name="org_name" class="form-control" placeholder="e.g. St. Andrew's Academy" data-slug-source="org_slug" required/>
 						</div>
 						<div class="form-group">
-							<label for="org_slug">Portal Slug</label>
+							<label for="org_slug">Short Web Address</label>
 							<input type="text" id="org_slug" name="org_slug" class="form-control" placeholder="e.g. st-andrews" pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" required/>
-							<p class="form-hint">Lowercase letters, numbers, and hyphens only.</p>
+							<p class="form-hint">Lowercase letters, numbers, and hyphens only — used in your voting link.</p>
 						</div>
 					</div>
 					<div class="form-group">
@@ -90,29 +90,29 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 					<div class="step-item">
 						<div class="step-num">1</div>
 						<div>
-							<span class="step-title">Configure in Draft</span>
-							<span class="step-sub">Add categories, posts, eligibility tags, candidates, and your voter CSV roll.</span>
+							<span class="step-title">Set Up Your Election</span>
+							<span class="step-sub">Add categories, positions, candidates, and upload your voter list.</span>
 						</div>
 					</div>
 					<div class="step-item">
 						<div class="step-num">2</div>
 						<div>
-							<span class="step-title">Lock and Open Polls</span>
-							<span class="step-sub">The voter roll is hashed, keys are generated, and ballot configuration freezes.</span>
+							<span class="step-title">Lock & Open Voting</span>
+							<span class="step-sub">Lock the ballot so nothing can be changed, then open voting for your members.</span>
 						</div>
 					</div>
 					<div class="step-item">
 						<div class="step-num">3</div>
 						<div>
-							<span class="step-title">Passwordless Voting</span>
-							<span class="step-sub">Voters verify their email via 6-digit OTP and cast blind-signed encrypted ballots.</span>
+							<span class="step-title">Simple Code Verification</span>
+							<span class="step-sub">Voters enter their name and email, confirm a 6-digit code, and cast their private vote.</span>
 						</div>
 					</div>
 					<div class="step-item">
 						<div class="step-num">4</div>
 						<div>
-							<span class="step-title">Close and Certify</span>
-							<span class="step-sub">Signing keys are destroyed at close. Results are decrypted, shuffled, tallied, and exported as PDF.</span>
+							<span class="step-title">Close & Publish Results</span>
+							<span class="step-sub">Close voting to stop new ballots, then count and download the official PDF results.</span>
 						</div>
 					</div>
 				</div>
