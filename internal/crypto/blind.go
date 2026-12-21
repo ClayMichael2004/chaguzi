@@ -81,14 +81,36 @@ func BlindSignToken(priv *rsa.PrivateKey, blindedMsg []byte) ([]byte, error) {
 	return sig, nil
 }
 
+// BlindVerifier caches an RFC 9474 blind-signature verifier for a position's immutable public key.
+type BlindVerifier struct {
+	inner blindrsa.Verifier
+}
+
+// NewBlindVerifier builds a reusable, read-only verifier for an RSA public key.
+func NewBlindVerifier(pub *rsa.PublicKey) (*BlindVerifier, error) {
+	if pub == nil {
+		return nil, errors.New("public key is nil")
+	}
+	v, err := blindrsa.NewVerifier(BlindVariant, pub)
+	if err != nil {
+		return nil, fmt.Errorf("new blind verifier: %w", err)
+	}
+	return &BlindVerifier{inner: v}, nil
+}
+
+// Verify checks an unblinded token and signature in O(1) without allocating a new verifier.
+func (v *BlindVerifier) Verify(token, signature []byte) error {
+	if v == nil {
+		return errors.New("verifier is nil")
+	}
+	return v.inner.Verify(token, signature)
+}
+
 // VerifyBlindToken verifies an unblinded token and signature under RFC 9474 RSABSSA-SHA384-PSSZERO-Deterministic.
 func VerifyBlindToken(pub *rsa.PublicKey, token, signature []byte) error {
-	if pub == nil {
-		return errors.New("public key is nil")
-	}
-	verifier, err := blindrsa.NewVerifier(BlindVariant, pub)
+	v, err := NewBlindVerifier(pub)
 	if err != nil {
-		return fmt.Errorf("new blind verifier: %w", err)
+		return err
 	}
-	return verifier.Verify(token, signature)
+	return v.Verify(token, signature)
 }

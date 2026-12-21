@@ -2,7 +2,7 @@ package cache
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -36,7 +36,7 @@ func (rl *RateLimiter) AllowWithRetry(ctx context.Context, scope, subject string
 	}
 	retryAfter = time.Duration(remSec) * time.Second
 
-	key := fmt.Sprintf("rl:%s:%s:%d", scope, subject, bucket)
+	key := "rl:" + scope + ":" + subject + ":" + strconv.FormatInt(bucket, 10)
 	count, err = rl.store.IncrWithTTL(ctx, key, window)
 	if err != nil {
 		return false, 0, retryAfter, err

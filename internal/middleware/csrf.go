@@ -37,6 +37,12 @@ func CSRF(secret []byte, secureCookie bool, exemptSuffixes ...string) func(http.
 				}
 			}
 
+			// Static assets, media, and health probes never render forms or use CSRF tokens.
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && isNonHTMLAssetPath(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 			token, validCookie := readValidCSRFCookie(r, secret)
 			if !validCookie {
 				token = issueCSRFCookie(w, secret, secureCookie)

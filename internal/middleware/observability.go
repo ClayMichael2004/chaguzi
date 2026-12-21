@@ -6,14 +6,27 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 )
 
 const requestIDCtxKey ctxKey = "request_id"
 
-var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{8,64}$`)
+// isValidRequestID validates ^[A-Za-z0-9._-]{8,64}$ in O(1) bounded time with zero allocations.
+func isValidRequestID(s string) bool {
+	n := len(s)
+	if n < 8 || n > 64 {
+		return false
+	}
+	for i := 0; i < n; i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
 
 // GetRequestID returns the trace/reference ID attached to the request context.
 func GetRequestID(ctx context.Context) string {
@@ -27,14 +40,22 @@ func GetRequestID(ctx context.Context) string {
 // or CF-Ray header when present) and echoes it in the X-Request-ID response header.
 func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rid := strings.TrimSpace(r.Header.Get("X-Request-ID"))
-		if !validRequestID.MatchString(rid) {
-			rid = strings.TrimSpace(r.Header.Get("CF-Ray"))
+		rid := r.Header.Get("X-Request-ID")
+		if rid != "" {
+			rid = strings.TrimSpace(rid)
 		}
-		if !validRequestID.MatchString(rid) {
-			buf := make([]byte, 16)
-			_, _ = rand.Read(buf)
-			rid = hex.EncodeToString(buf)
+		if !isValidRequestID(rid) {
+			rid = r.Header.Get("CF-Ray")
+			if rid != "" {
+				rid = strings.TrimSpace(rid)
+			}
+		}
+		if !isValidRequestID(rid) {
+			var raw [16]byte
+			var hexBuf [32]byte
+			_, _ = rand.Read(raw[:])
+			hex.Encode(hexBuf[:], raw[:])
+			rid = string(hexBuf[:])
 		}
 		w.Header().Set("X-Request-ID", rid)
 		ctx := context.WithValue(r.Context(), requestIDCtxKey, rid)

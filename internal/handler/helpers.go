@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/ClayMichael2004/chaguzi/internal/middleware"
@@ -18,13 +19,36 @@ import (
 	"github.com/google/uuid"
 )
 
-const flashCookieName = "chaguzi_flash"
+const (
+	flashCookieName   = "chaguzi_flash"
+	maxPooledRenderBuf = 256 << 10
+)
+
+var renderBufPool = sync.Pool{
+	New: func() any {
+		return bytes.NewBuffer(make([]byte, 0, 8192))
+	},
+}
+
+func acquireRenderBuf() *bytes.Buffer {
+	buf := renderBufPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	return buf
+}
+
+func releaseRenderBuf(buf *bytes.Buffer) {
+	if buf.Cap() <= maxPooledRenderBuf {
+		buf.Reset()
+		renderBufPool.Put(buf)
+	}
+}
 
 // render buffers template output before writing headers so a template error never sends
 // a half-rendered 200 OK page silently.
 func render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
-	var buf bytes.Buffer
-	if err := c.Render(r.Context(), &buf); err != nil {
+	buf := acquireRenderBuf()
+	defer releaseRenderBuf(buf)
+	if err := c.Render(r.Context(), buf); err != nil {
 		slog.Error("template_render_failed",
 			"request_id", middleware.GetRequestID(r.Context()),
 			"method", r.Method,
@@ -72,8 +96,9 @@ func renderError(w http.ResponseWriter, r *http.Request, status int, title, mess
 		Title:    title + " — Chaguzi",
 		Subtitle: "Institutional E-Voting",
 	}
-	var buf bytes.Buffer
-	if err := templates.ErrorPage(meta, status, title, message, reqID, backHref, backLabel).Render(r.Context(), &buf); err != nil {
+	buf := acquireRenderBuf()
+	defer releaseRenderBuf(buf)
+	if err := templates.ErrorPage(meta, status, title, message, reqID, backHref, backLabel).Render(r.Context(), buf); err != nil {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(title + ": " + message))

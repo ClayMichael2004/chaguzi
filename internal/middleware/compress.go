@@ -15,26 +15,72 @@ var gzipWriterPool = sync.Pool{
 	},
 }
 
+var gzipRespWriterPool = sync.Pool{
+	New: func() any {
+		return &gzipResponseWriter{}
+	},
+}
+
+// asciiContainsFold reports whether s contains lowercase ASCII needle without allocating.
+func asciiContainsFold(s, needle string) bool {
+	n := len(needle)
+	if n == 0 || len(s) < n {
+		return false
+	}
+	for i := 0; i <= len(s)-n; i++ {
+		match := true
+		for j := 0; j < n; j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != needle[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+// asciiEqualFold reports whether a equals lowercase ASCII literal b without allocating.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		c := a[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // isCompressibleContentType reports whether the given Content-Type benefits from gzip compression.
 // Binary media and PDFs are explicitly excluded so downloads remain fast and unmodified.
 func isCompressibleContentType(ct string) bool {
-	ct = strings.ToLower(strings.TrimSpace(strings.Split(ct, ";")[0]))
+	if semi := strings.IndexByte(ct, ';'); semi >= 0 {
+		ct = ct[:semi]
+	}
+	ct = strings.TrimSpace(ct)
 	if ct == "" {
 		return false
 	}
-	if strings.HasPrefix(ct, "text/") {
+	if len(ct) >= 5 && asciiEqualFold(ct[:5], "text/") {
 		return true
 	}
-	switch ct {
-	case "application/json",
-		"application/javascript",
-		"application/x-javascript",
-		"application/xml",
-		"image/svg+xml":
-		return true
-	default:
-		return false
-	}
+	return asciiEqualFold(ct, "application/json") ||
+		asciiEqualFold(ct, "application/javascript") ||
+		asciiEqualFold(ct, "application/x-javascript") ||
+		asciiEqualFold(ct, "application/xml") ||
+		asciiEqualFold(ct, "image/svg+xml")
 }
 
 type gzipResponseWriter struct {
@@ -121,12 +167,22 @@ func (g *gzipResponseWriter) Close() {
 func Gzip(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Accept-Encoding")
-		if r.Method == http.MethodHead || !strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
+		if r.Method == http.MethodHead || !asciiContainsFold(r.Header.Get("Accept-Encoding"), "gzip") {
 			next.ServeHTTP(w, r)
 			return
 		}
-		grw := &gzipResponseWriter{ResponseWriter: w}
-		defer grw.Close()
+		grw := gzipRespWriterPool.Get().(*gzipResponseWriter)
+		grw.ResponseWriter = w
+		grw.gz = nil
+		grw.wroteHeader = false
+		grw.decided = false
+		grw.compressing = false
+		grw.statusCode = 0
+		defer func() {
+			grw.Close()
+			grw.ResponseWriter = nil
+			gzipRespWriterPool.Put(grw)
+		}()
 		next.ServeHTTP(grw, r)
 	})
 }
