@@ -1,8 +1,13 @@
 package templates
 
-templ LandingPage(meta PageMeta, errorMsg string) {
+type LandingOptions struct {
+	RequireSetupCode bool
+	TurnstileSiteKey string
+}
+
+templ LandingPage(meta PageMeta, errorMsg string, opts LandingOptions) {
 	@Layout(meta) {
-		<div class="hero-banner">
+		<div class="hero-banner hero-banner-brand">
 			<div class="hero-top-row">
 				<span class="hero-tag">Chaguzi Institutional Voting</span>
 				<span class="badge-status CERTIFIED">Institutional Portal</span>
@@ -30,7 +35,7 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 		</div>
 
 		<div class="grid-12">
-			<div class="card-panel col-span-7">
+			<div class="card-panel card-panel-accent-top col-span-7">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Register an Organization</h3>
@@ -73,13 +78,21 @@ templ LandingPage(meta PageMeta, errorMsg string) {
 						<label for="password">Password</label>
 						<input type="password" id="password" name="password" class="form-control" minlength="8" placeholder="Minimum 8 characters" required/>
 					</div>
+					if opts.RequireSetupCode {
+						<div class="form-group">
+							<label for="setup_code">Onboarding Access Code</label>
+							<input type="password" id="setup_code" name="setup_code" class="form-control" placeholder="Enter your institution onboarding code" autocomplete="off" required/>
+							<p class="form-hint">Issued by the Chaguzi platform team to prevent unauthorized workspace signups.</p>
+						</div>
+					}
+					@TurnstileWidget(opts.TurnstileSiteKey)
 					<div class="form-push-bottom">
 						<button type="submit" class="btn-primary btn-accent">Create Organization Workspace</button>
 					</div>
 				</form>
 			</div>
 
-			<div class="card-panel col-span-5">
+			<div class="card-panel card-panel-tinted col-span-5">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">How an Election Runs</h3>

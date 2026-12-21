@@ -67,13 +67,22 @@ func main() {
 	if cfg.RedisURL != "" {
 		rs, err := cache.NewRedisStore(ctx, cfg.RedisURL)
 		if err != nil {
-			log.Fatalf("redis connection failed: %v", err)
+			if cfg.Env == "production" {
+				log.Fatalf("redis connection failed: %v", err)
+			}
+			slog.Warn("chaguzi: redis unreachable in dev; falling back to in-memory cache", "error", err)
+			cacheStore = cache.NewMemoryStore()
+		} else {
+			cacheStore = rs
+			log.Println("chaguzi: redis cache connected")
 		}
-		cacheStore = rs
-		log.Println("chaguzi: redis cache connected")
 	} else {
+		if cfg.Env == "production" {
+			slog.Warn("chaguzi: REDIS_URL is not set in production; using in-memory cache (single-instance only)")
+		} else {
+			log.Println("chaguzi: using in-memory cache (set REDIS_URL for multi-instance production)")
+		}
 		cacheStore = cache.NewMemoryStore()
-		log.Println("chaguzi: using in-memory cache (set REDIS_URL for multi-instance production)")
 	}
 	defer cacheStore.Close()
 
@@ -84,14 +93,14 @@ func main() {
 		mailSender = mailer.NewResendSender(cfg.ResendAPIKey, cfg.EmailFrom, cfg.EmailFromName)
 	case "brevo":
 		mailSender = mailer.NewBrevoSender(cfg.BrevoAPIKey, cfg.EmailFrom, cfg.EmailFromName)
-		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, "Chaguzi")
+		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, cfg.BrevoSMSSender)
 	default:
 		cs := mailer.NewConsoleSender()
 		cs.PrintCode = cfg.Env != "production"
 		mailSender = cs
 	}
 	if smsSender == nil && cfg.BrevoAPIKey != "" {
-		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, "Chaguzi")
+		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, cfg.BrevoSMSSender)
 	}
 	if smsSender == nil && cfg.Env != "production" {
 		css := mailer.NewConsoleSMSSender()

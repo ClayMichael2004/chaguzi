@@ -23,11 +23,13 @@ type Config struct {
 	SessionSecret      []byte
 	KeyEncryptionKey   []byte // 32-byte AES-256 key
 	OTPPepper          []byte
-	EmailProvider      string // "console", "resend", "brevo"
-	ResendAPIKey       string
-	BrevoAPIKey        string
-	EmailFrom          string
-	EmailFromName      string
+	EmailProvider       string // "console", "resend", "brevo"
+	ResendAPIKey        string
+	BrevoAPIKey         string
+	BrevoSMSSender      string
+	EmailFrom           string
+	EmailFromName       string
+	SetupAccessCode     string
 	StorageProvider    string // "local", "s3"
 	LocalStorageDir    string
 	S3Bucket           string
@@ -141,8 +143,10 @@ func Load() (*Config, error) {
 		EmailProvider:       emailProvider,
 		ResendAPIKey:        os.Getenv("RESEND_API_KEY"),
 		BrevoAPIKey:         os.Getenv("BREVO_API_KEY"),
+		BrevoSMSSender:      getEnv("BREVO_SMS_SENDER", "Chaguzi"),
 		EmailFrom:           getEnv("EMAIL_FROM", "no-reply@chaguzi.local"),
 		EmailFromName:       getEnv("EMAIL_FROM_NAME", "Chaguzi Voting Portal"),
+		SetupAccessCode:     strings.TrimSpace(os.Getenv("SETUP_ACCESS_CODE")),
 		StorageProvider:     storageProvider,
 		LocalStorageDir:     getEnv("LOCAL_STORAGE_DIR", "./local_media"),
 		S3Bucket:            os.Getenv("S3_BUCKET"),

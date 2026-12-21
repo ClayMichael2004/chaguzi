@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chaguzi
+          POSTGRES_PASSWORD: chaguzi_dev_password
+          POSTGRES_DB: chaguzi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chaguzi -d chaguzi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node.js (for ballot-crypto.js E2E test)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run unit and security tests with -race
+        run: go test -race -count=1 -timeout 2m ./...
+
+      - name: Run live PostgreSQL integration, E2E, and 1,000-voter load tests with -race
+        env:
+          TEST_DATABASE_URL: postgres://chaguzi:chaguzi_dev_password@127.0.0.1:5432/chaguzi?sslmode=disable
+        run: |
+          go test -race -v -count=1 -timeout 4m ./internal/store/... ./internal/handler/... \
+            -run "TestPostgres|TestFullEndToEndElectionLifecycle|TestConcurrent1000VotersCampusLoad"
