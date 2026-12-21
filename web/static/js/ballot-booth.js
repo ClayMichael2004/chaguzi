@@ -19,8 +19,10 @@
     var progressFill = document.getElementById("ballotMiniFill");
     var reviewModal = document.getElementById("reviewBallotModal");
     var reviewList = document.getElementById("reviewSummaryList");
+    var reviewBackBtn = document.getElementById("reviewBackBtn");
     var finalSubmitBtn = document.getElementById("confirmCastBallotBtn");
     var castStatusBox = document.getElementById("castStatusBanner");
+    var castStepsBox = document.getElementById("castProgressSteps");
 
     function showReviewModal(trigger) {
       if (!reviewModal) return;
@@ -29,6 +31,38 @@
       } else {
         reviewModal.classList.add("active");
       }
+    }
+
+    function setCastStep(stepKey, state) {
+      if (!castStepsBox) return;
+      castStepsBox.classList.remove("hidden");
+      var el = castStepsBox.querySelector('[data-cast-step="' + stepKey + '"]');
+      if (!el) return;
+      el.classList.remove("is-active", "is-done", "is-error");
+      if (state) el.classList.add("is-" + state);
+    }
+
+    function resetCastSteps() {
+      if (!castStepsBox) return;
+      castStepsBox.classList.add("hidden");
+      castStepsBox.querySelectorAll(".cast-step").forEach(function (el) {
+        el.classList.remove("is-active", "is-done", "is-error");
+      });
+    }
+
+    function setModalLocked(locked) {
+      if (reviewModal) {
+        if (locked) reviewModal.setAttribute("data-modal-locked", "1");
+        else reviewModal.removeAttribute("data-modal-locked");
+      }
+      if (reviewBackBtn) reviewBackBtn.disabled = locked;
+    }
+
+    function showStatus(msg, isDanger) {
+      if (!castStatusBox) return;
+      castStatusBox.classList.remove("hidden", "info", "danger", "success");
+      castStatusBox.classList.add(isDanger ? "danger" : "info");
+      castStatusBox.textContent = msg;
     }
 
     function updateProgress() {
@@ -138,9 +172,20 @@
           row.appendChild(right);
           reviewList.appendChild(row);
         });
+        resetCastSteps();
         if (castStatusBox) castStatusBox.classList.add("hidden");
         showReviewModal(reviewBtn);
       });
+    }
+
+    function renderResumeSkeleton() {
+      if (!reviewList) return;
+      reviewList.textContent = "";
+      for (var i = 0; i < Math.max(1, sections.length); i++) {
+        var bar = document.createElement("div");
+        bar.className = "skeleton skeleton-row";
+        reviewList.appendChild(bar);
+      }
     }
 
     function serializePending(items) {
@@ -173,6 +218,9 @@
       var issueURL = "/o/" + orgSlug + "/e/" + electionSlug + "/ballot/issue-tokens";
       var castURL = "/o/" + orgSlug + "/e/" + electionSlug + "/ballot/cast";
 
+      setCastStep("sign", "active");
+      showStatus("Requesting anonymous blind signatures from election authority...", false);
+
       var issueRes = await fetch(issueURL, {
         method: "POST",
         credentials: "same-origin",
@@ -188,8 +236,13 @@
       });
       var issueData = await issueRes.json();
       if (!issueRes.ok || !issueData.signatures) {
+        setCastStep("sign", "error");
         throw new Error(issueData.error || "Unable to issue anonymous ballot tokens");
       }
+      setCastStep("sign", "done");
+
+      setCastStep("cast", "active");
+      showStatus("Unblinding signatures and sealing ballot into anonymous vault...", false);
 
       var sigByPos = {};
       issueData.signatures.forEach(function (s) {
@@ -219,8 +272,11 @@
       });
       var castData = await castRes.json();
       if (!castRes.ok || !castData.receipt_hash) {
+        setCastStep("cast", "error");
         throw new Error(castData.error || "Failed to record sealed ballot");
       }
+      setCastStep("cast", "done");
+      showStatus("Ballot sealed! Loading your anonymous receipt...", false);
       sessionStorage.removeItem(storageKey);
       window.location.href = "/o/" + orgSlug + "/e/" + electionSlug + "/receipt?hash=" + encodeURIComponent(castData.receipt_hash);
     }
@@ -228,22 +284,37 @@
     // Resume crash-safe pending ballot if user refreshed mid-cast
     var existingPending = loadPending();
     if (existingPending && existingPending.length > 0 && castStatusBox) {
+      renderResumeSkeleton();
+      setModalLocked(true);
       showReviewModal();
-      castStatusBox.classList.remove("hidden");
-      castStatusBox.textContent = "Resuming interrupted ballot submission...";
+      setCastStep("encrypt", "done");
+      showStatus("Resuming interrupted ballot submission...", false);
+      if (finalSubmitBtn && window.chaguziSetButtonLoading) {
+        window.chaguziSetButtonLoading(finalSubmitBtn, "Resuming cast...");
+      }
       submitBundle(existingPending).catch(function (err) {
-        castStatusBox.textContent = err.message;
+        setModalLocked(false);
+        showStatus(err.message || "Failed to resume ballot submission. Retry.", true);
+        if (finalSubmitBtn) {
+          if (window.chaguziClearButtonLoading) window.chaguziClearButtonLoading(finalSubmitBtn);
+          finalSubmitBtn.disabled = false;
+          finalSubmitBtn.textContent = "Retry Cast Ballot";
+        }
       });
     }
 
     if (finalSubmitBtn) {
       finalSubmitBtn.addEventListener("click", async function () {
-        finalSubmitBtn.disabled = true;
-        finalSubmitBtn.textContent = "Sealing and Casting Ballot...";
-        if (castStatusBox) {
-          castStatusBox.classList.remove("hidden");
-          castStatusBox.textContent = "Generating blind tokens and encrypting choices...";
+        setModalLocked(true);
+        if (window.chaguziSetButtonLoading) {
+          window.chaguziSetButtonLoading(finalSubmitBtn, "Sealing ballot...");
+        } else {
+          finalSubmitBtn.disabled = true;
+          finalSubmitBtn.textContent = "Sealing ballot...";
         }
+        resetCastSteps();
+        setCastStep("encrypt", "active");
+        showStatus("Generating blind tokens and encrypting your selections locally...", false);
 
         try {
           var pending = loadPending();
@@ -280,11 +351,12 @@
             sessionStorage.setItem(storageKey, serializePending(built));
             pending = loadPending();
           }
+          setCastStep("encrypt", "done");
           await submitBundle(pending);
         } catch (err) {
-          if (castStatusBox) {
-            castStatusBox.textContent = err.message || "Ballot submission failed. Retry.";
-          }
+          setModalLocked(false);
+          showStatus(err.message || "Ballot submission failed. Please retry.", true);
+          if (window.chaguziClearButtonLoading) window.chaguziClearButtonLoading(finalSubmitBtn);
           finalSubmitBtn.disabled = false;
           finalSubmitBtn.textContent = "Retry Cast Ballot";
         }
