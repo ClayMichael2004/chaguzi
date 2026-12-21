@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math/big"
 	"sort"
+	"strconv"
 
 	"github.com/ClayMichael2004/chaguzi/internal/crypto"
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
@@ -89,9 +90,19 @@ func (s *TallyService) CertifyElection(
 		return domain.CertifiedManifest{}, fmt.Errorf("decrypt election key: %w", err)
 	}
 
+	privKey, err := crypto.ParseElectionPrivateKey(privRaw)
+	if err != nil {
+		return domain.CertifiedManifest{}, err
+	}
+	electionIDStr := electionID.String()
+
 	positions, err := s.config.ListPositions(ctx, tenantID, electionID)
 	if err != nil {
 		return domain.CertifiedManifest{}, err
+	}
+	posIDStr := make(map[uuid.UUID]string, len(positions))
+	for _, p := range positions {
+		posIDStr[p.ID] = p.ID.String()
 	}
 	candidates, err := s.config.ListCandidates(ctx, tenantID, electionID)
 	if err != nil {
@@ -110,35 +121,43 @@ func (s *TallyService) CertifyElection(
 
 	type tallyKey struct {
 		posID  uuid.UUID
-		candID string // "" for abstain
+		candID uuid.UUID // uuid.Nil for abstain
 	}
-	counts := make(map[tallyKey]int)
+	counts := make(map[tallyKey]int, len(positions)+len(candidates))
 	for _, p := range positions {
-		counts[tallyKey{posID: p.ID, candID: ""}] = 0
+		counts[tallyKey{posID: p.ID}] = 0
 	}
 	for _, c := range candidates {
-		counts[tallyKey{posID: c.PositionID, candID: c.ID.String()}] = 0
+		counts[tallyKey{posID: c.PositionID, candID: c.ID}] = 0
 	}
 
 	ballotsCounted := 0
+	var payload struct {
+		PositionID  string `json:"position_id"`
+		CandidateID string `json:"candidate_id"`
+		Abstain     bool   `json:"abstain"`
+	}
 	for _, b := range sealedBallots {
-		plain, err := crypto.UnsealBallot(privRaw, electionID.String(), b.PositionID.String(), b.SealedPayload)
+		pStr := posIDStr[b.PositionID]
+		if pStr == "" {
+			pStr = b.PositionID.String()
+			posIDStr[b.PositionID] = pStr
+		}
+		plain, err := crypto.UnsealBallotWithKey(privKey, electionIDStr, pStr, b.SealedPayload)
 		if err != nil {
 			return domain.CertifiedManifest{}, fmt.Errorf("unseal ballot %s: %w", b.ID, err)
 		}
-		var payload struct {
-			PositionID  string `json:"position_id"`
-			CandidateID string `json:"candidate_id"`
-			Abstain     bool   `json:"abstain"`
-		}
+		payload.PositionID = ""
+		payload.CandidateID = ""
+		payload.Abstain = false
 		if err := json.Unmarshal(plain, &payload); err != nil {
 			return domain.CertifiedManifest{}, fmt.Errorf("decode ballot %s: %w", b.ID, err)
 		}
-		if payload.PositionID != b.PositionID.String() {
+		if payload.PositionID != pStr {
 			return domain.CertifiedManifest{}, errors.New("ballot position mismatch")
 		}
 		if payload.Abstain || payload.CandidateID == "" {
-			counts[tallyKey{posID: b.PositionID, candID: ""}]++
+			counts[tallyKey{posID: b.PositionID}]++
 			ballotsCounted++
 			continue
 		}
@@ -146,7 +165,7 @@ func (s *TallyService) CertifyElection(
 		if err != nil || candValid[cid] != b.PositionID {
 			return domain.CertifiedManifest{}, errors.New("ballot references invalid candidate for position")
 		}
-		counts[tallyKey{posID: b.PositionID, candID: cid.String()}]++
+		counts[tallyKey{posID: b.PositionID, candID: cid}]++
 		ballotsCounted++
 	}
 
@@ -156,8 +175,8 @@ func (s *TallyService) CertifyElection(
 	for k, cnt := range counts {
 		var candPtr *uuid.UUID
 		candLabel := "abstain"
-		if k.candID != "" {
-			cid := uuid.MustParse(k.candID)
+		if k.candID != uuid.Nil {
+			cid := k.candID
 			candPtr = &cid
 			candLabel = cid.String()
 		}
@@ -168,10 +187,10 @@ func (s *TallyService) CertifyElection(
 			CandidateID: candPtr,
 			VoteCount:   cnt,
 		})
-		manifestLines = append(manifestLines, fmt.Sprintf("%s:%s=%d", k.posID.String(), candLabel, cnt))
+		manifestLines = append(manifestLines, posIDStr[k.posID]+":"+candLabel+"="+strconv.Itoa(cnt))
 	}
 	sort.Strings(manifestLines)
-	mSum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%d|%v", tenantID.String(), electionID.String(), ballotsCounted, manifestLines)))
+	mSum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%d|%v", tenantID.String(), electionIDStr, ballotsCounted, manifestLines)))
 	manifestHash := hex.EncodeToString(mSum[:])
 
 	eligible, turnout, err := s.voters.CountTurnout(ctx, tenantID, electionID)

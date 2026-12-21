@@ -131,6 +131,76 @@ func (s *VotingService) IssueBlindTokens(
 	return out, nil
 }
 
+// getOrLoadElectionPublicKeys returns immutable public keys & pre-built blind verifiers
+// for an election in O(1). Only public artifacts are cached; private keys are never cached.
+func (s *VotingService) getOrLoadElectionPublicKeys(ctx context.Context, tenantID, electionID uuid.UUID, needElectionPub bool) (*cachedElectionPublicKeys, error) {
+	ck := pubKeyCacheKey{tenantID: tenantID, electionID: electionID}
+	s.pubCacheMu.RLock()
+	entry := s.pubCache[ck]
+	s.pubCacheMu.RUnlock()
+	if entry != nil && (!needElectionPub || entry.electionPubB64 != "") && len(entry.byPosition) > 0 {
+		return entry, nil
+	}
+
+	electionPub := ""
+	if entry != nil {
+		electionPub = entry.electionPubB64
+	}
+	if needElectionPub && electionPub == "" {
+		pubB64, _, err := s.tokens.GetElectionKeys(ctx, tenantID, electionID)
+		if err != nil {
+			return nil, err
+		}
+		electionPub = pubB64
+	}
+
+	var byPos map[uuid.UUID]cachedPosPublicKey
+	if entry != nil && len(entry.byPosition) > 0 {
+		byPos = entry.byPosition
+	} else {
+		posKeys, err := s.tokens.ListPositionKeys(ctx, tenantID, electionID)
+		if err != nil {
+			return nil, err
+		}
+		byPos = make(map[uuid.UUID]cachedPosPublicKey, len(posKeys))
+		for _, pk := range posKeys {
+			pub, err := crypto.ParseRSAPublicKeyDER(pk.RSAPublicDER)
+			if err != nil {
+				continue
+			}
+			v, err := crypto.NewBlindVerifier(pub)
+			if err != nil {
+				continue
+			}
+			byPos[pk.PositionID] = cachedPosPublicKey{
+				pub:        pub,
+				verifier:   v,
+				modulusB64: crypto.RSAPublicModulusB64(pub),
+			}
+		}
+	}
+
+	next := &cachedElectionPublicKeys{
+		electionPubB64: electionPub,
+		byPosition:     byPos,
+	}
+	if len(byPos) > 0 {
+		s.pubCacheMu.Lock()
+		if s.pubCache == nil {
+			s.pubCache = make(map[pubKeyCacheKey]*cachedElectionPublicKeys)
+		}
+		if len(s.pubCache) >= maxPublicKeyCacheElections {
+			for k := range s.pubCache {
+				delete(s.pubCache, k)
+				break // O(1) single-entry eviction
+			}
+		}
+		s.pubCache[ck] = next
+		s.pubCacheMu.Unlock()
+	}
+	return next, nil
+}
+
 // CastAnonymousBallot verifies every unblinded RSA blind signature against the position public key,
 // rejects duplicates via UNIQUE(tenant_id, position_id, token_hash), inserts sealed ballots with
 // zero PII/timestamps, and returns a participation receipt hash.
@@ -150,32 +220,29 @@ func (s *VotingService) CastAnonymousBallot(
 		return "", errors.New("voting is closed for this election")
 	}
 
-	posKeys, err := s.tokens.ListPositionKeys(ctx, tenantID, electionID)
+	cachedKeys, err := s.getOrLoadElectionPublicKeys(ctx, tenantID, electionID, false)
 	if err != nil {
 		return "", err
-	}
-	pubByPos := make(map[uuid.UUID][]byte, len(posKeys))
-	for _, pk := range posKeys {
-		pubByPos[pk.PositionID] = pk.RSAPublicDER
 	}
 
 	castRows := make([]store.BallotCastItem, 0, len(items))
 	tokenHashes := make([]string, 0, len(items))
-	seenPos := make(map[uuid.UUID]bool, len(items))
+	var seenPos map[uuid.UUID]struct{}
+	if len(items) > 1 {
+		seenPos = make(map[uuid.UUID]struct{}, len(items))
+	}
 
 	for _, it := range items {
-		if seenPos[it.PositionID] {
-			return "", errors.New("duplicate position in ballot submission")
+		if seenPos != nil {
+			if _, dup := seenPos[it.PositionID]; dup {
+				return "", errors.New("duplicate position in ballot submission")
+			}
+			seenPos[it.PositionID] = struct{}{}
 		}
-		seenPos[it.PositionID] = true
 
-		pubDER, ok := pubByPos[it.PositionID]
+		ck, ok := cachedKeys.byPosition[it.PositionID]
 		if !ok {
 			return "", errors.New("unknown position key")
-		}
-		rsaPub, err := crypto.ParseRSAPublicKeyDER(pubDER)
-		if err != nil {
-			return "", err
 		}
 
 		tokenBytes, err := base64.RawURLEncoding.DecodeString(it.TokenB64)
@@ -191,7 +258,7 @@ func (s *VotingService) CastAnonymousBallot(
 			return "", errors.New("invalid sealed ballot payload")
 		}
 
-		if err := crypto.VerifyBlindToken(rsaPub, tokenBytes, sigBytes); err != nil {
+		if err := ck.verifier.Verify(tokenBytes, sigBytes); err != nil {
 			return "", errors.New("ballot token signature verification failed")
 		}
 
@@ -210,6 +277,10 @@ func (s *VotingService) CastAnonymousBallot(
 		return "", err
 	}
 
+	if len(tokenHashes) == 1 {
+		receiptSum := sha256.Sum256([]byte(tokenHashes[0]))
+		return hex.EncodeToString(receiptSum[:]), nil
+	}
 	sort.Strings(tokenHashes)
 	receiptSum := sha256.Sum256([]byte(strings.Join(tokenHashes, ":")))
 	return hex.EncodeToString(receiptSum[:]), nil

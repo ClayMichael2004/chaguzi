@@ -69,7 +69,7 @@ func SealBallot(electionPubB64, electionID, positionID string, plaintext []byte)
 		return nil, fmt.Errorf("read nonce: %w", err)
 	}
 
-	aad := []byte(electionID + ":" + positionID)
+	aad := buildBallotAAD(electionID, positionID)
 	ct := gcm.Seal(nil, nonce, plaintext, aad)
 	ephemPubBytes := ephemPriv.PublicKey().Bytes()
 
@@ -80,14 +80,40 @@ func SealBallot(electionPubB64, electionID, positionID string, plaintext []byte)
 	return out, nil
 }
 
-// UnsealBallot decrypts a sealed ballot payload using the election's P-256 private key.
-func UnsealBallot(privRaw []byte, electionID, positionID string, sealed []byte) ([]byte, error) {
-	if len(sealed) <= p256PubKeyBytes+gcmNonceBytes {
-		return nil, errors.New("sealed ballot too short")
-	}
+// ParseElectionPrivateKey parses a raw 32-byte P-256 election private key once for batch unsealing.
+func ParseElectionPrivateKey(privRaw []byte) (*ecdh.PrivateKey, error) {
 	priv, err := ecdh.P256().NewPrivateKey(privRaw)
 	if err != nil {
 		return nil, fmt.Errorf("parse election private key: %w", err)
+	}
+	return priv, nil
+}
+
+func buildBallotAAD(electionID, positionID string) []byte {
+	aad := make([]byte, len(electionID)+1+len(positionID))
+	copy(aad, electionID)
+	aad[len(electionID)] = ':'
+	copy(aad[len(electionID)+1:], positionID)
+	return aad
+}
+
+// UnsealBallot decrypts a sealed ballot payload using the election's raw P-256 private key bytes.
+func UnsealBallot(privRaw []byte, electionID, positionID string, sealed []byte) ([]byte, error) {
+	priv, err := ParseElectionPrivateKey(privRaw)
+	if err != nil {
+		return nil, err
+	}
+	return UnsealBallotWithKey(priv, electionID, positionID, sealed)
+}
+
+// UnsealBallotWithKey decrypts a sealed ballot payload using an already-parsed P-256 private key,
+// avoiding repeated curve/key parsing overhead during tallying.
+func UnsealBallotWithKey(priv *ecdh.PrivateKey, electionID, positionID string, sealed []byte) ([]byte, error) {
+	if priv == nil {
+		return nil, errors.New("election private key is nil")
+	}
+	if len(sealed) <= p256PubKeyBytes+gcmNonceBytes {
+		return nil, errors.New("sealed ballot too short")
 	}
 
 	ephemPubBytes := sealed[:p256PubKeyBytes]
@@ -116,7 +142,7 @@ func UnsealBallot(privRaw []byte, electionID, positionID string, sealed []byte) 
 		return nil, fmt.Errorf("new gcm: %w", err)
 	}
 
-	aad := []byte(electionID + ":" + positionID)
+	aad := buildBallotAAD(electionID, positionID)
 	plaintext, err := gcm.Open(nil, nonce, ct, aad)
 	if err != nil {
 		return nil, fmt.Errorf("unseal ballot: %w", err)

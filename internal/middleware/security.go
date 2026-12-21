@@ -4,13 +4,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"fmt"
 	"net/http"
+	"strings"
 )
 
 type ctxKey string
 
 const cspNonceKey ctxKey = "csp_nonce"
+
+func isNonHTMLAssetPath(path string) bool {
+	return path == "/healthz" || path == "/readyz" ||
+		strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/media/")
+}
 
 // CSPNonce returns the per-request CSP script nonce.
 func CSPNonce(ctx context.Context) string {
@@ -26,20 +31,13 @@ func SecurityHeaders(mediaBaseURL string, enableHSTS bool) func(http.Handler) ht
 	if mediaBaseURL != "" {
 		imgSrc += " " + mediaBaseURL
 	}
+	cspPrefix := "default-src 'self'; script-src 'self' 'nonce-"
+	cspSuffix := "' https://challenges.cloudflare.com; style-src 'self'; img-src " + imgSrc + "; connect-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+	staticCSP := "default-src 'none'; style-src 'self'; img-src " + imgSrc + "; frame-ancestors 'none'; base-uri 'none'"
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			nonceBytes := make([]byte, 16)
-			_, _ = rand.Read(nonceBytes)
-			nonce := base64.RawStdEncoding.EncodeToString(nonceBytes)
-
-			ctx := context.WithValue(r.Context(), cspNonceKey, nonce)
-
-			csp := fmt.Sprintf(
-				"default-src 'self'; script-src 'self' 'nonce-%s' https://challenges.cloudflare.com; style-src 'self'; img-src %s; connect-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-				nonce, imgSrc,
-			)
 			h := w.Header()
-			h.Set("Content-Security-Policy", csp)
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Referrer-Policy", "no-referrer")
@@ -50,6 +48,20 @@ func SecurityHeaders(mediaBaseURL string, enableHSTS bool) func(http.Handler) ht
 				h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 			}
 
+			if isNonHTMLAssetPath(r.URL.Path) {
+				h.Set("Content-Security-Policy", staticCSP)
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			var nonceBytes [16]byte
+			var nonceBuf [22]byte
+			_, _ = rand.Read(nonceBytes[:])
+			base64.RawStdEncoding.Encode(nonceBuf[:], nonceBytes[:])
+			nonce := string(nonceBuf[:])
+
+			h.Set("Content-Security-Policy", cspPrefix+nonce+cspSuffix)
+			ctx := context.WithValue(r.Context(), cspNonceKey, nonce)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

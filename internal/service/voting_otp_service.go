@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	crand "crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"log"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
@@ -61,6 +63,24 @@ type PersonalizedBallot struct {
 	Positions     []EligiblePosition
 }
 
+const maxPublicKeyCacheElections = 256
+
+type pubKeyCacheKey struct {
+	tenantID   uuid.UUID
+	electionID uuid.UUID
+}
+
+type cachedPosPublicKey struct {
+	pub        *rsa.PublicKey
+	verifier   *crypto.BlindVerifier
+	modulusB64 string
+}
+
+type cachedElectionPublicKeys struct {
+	electionPubB64 string
+	byPosition     map[uuid.UUID]cachedPosPublicKey
+}
+
 type VotingService struct {
 	elections ElectionRepo
 	config    BallotConfigReader
@@ -74,6 +94,11 @@ type VotingService struct {
 	kek          []byte
 	otpPepper    []byte
 	voterIPLimit int64
+
+	// Bounded O(1) cache of immutable PUBLIC keys/verifiers only.
+	// Private signing keys are NEVER cached so DestroyPositionSigningKeys takes effect immediately.
+	pubCacheMu sync.RWMutex
+	pubCache   map[pubKeyCacheKey]*cachedElectionPublicKeys
 }
 
 // SetVoterIPRateLimit configures the per-IP voter OTP quota (set high enough for campus NAT Wi-Fi).
@@ -104,6 +129,7 @@ func NewVotingService(
 		mailer:    mail,
 		kek:       kek,
 		otpPepper: otpPepper,
+		pubCache:  make(map[pubKeyCacheKey]*cachedElectionPublicKeys),
 	}
 }
 
@@ -276,7 +302,7 @@ func (s *VotingService) BuildPersonalizedBallot(ctx context.Context, tenantID, e
 		return PersonalizedBallot{}, err
 	}
 
-	pubB64, _, err := s.tokens.GetElectionKeys(ctx, tenantID, electionID)
+	cachedKeys, err := s.getOrLoadElectionPublicKeys(ctx, tenantID, electionID, true)
 	if err != nil {
 		return PersonalizedBallot{}, err
 	}
@@ -288,25 +314,13 @@ func (s *VotingService) BuildPersonalizedBallot(ctx context.Context, tenantID, e
 	if err != nil {
 		return PersonalizedBallot{}, err
 	}
-	posKeys, err := s.tokens.ListPositionKeys(ctx, tenantID, electionID)
-	if err != nil {
-		return PersonalizedBallot{}, err
-	}
 
-	keyByPos := make(map[uuid.UUID]string, len(posKeys))
-	for _, pk := range posKeys {
-		pub, err := crypto.ParseRSAPublicKeyDER(pk.RSAPublicDER)
-		if err == nil {
-			keyByPos[pk.PositionID] = crypto.RSAPublicModulusB64(pub)
-		}
-	}
-
-	candsByPos := make(map[uuid.UUID][]domain.Candidate)
+	candsByPos := make(map[uuid.UUID][]domain.Candidate, len(positions))
 	for _, c := range candidates {
 		candsByPos[c.PositionID] = append(candsByPos[c.PositionID], c)
 	}
 
-	var eligible []EligiblePosition
+	eligible := make([]EligiblePosition, 0, len(positions))
 	for _, p := range positions {
 		if !domain.VoterEligibleForPosition(voter.Tags, p.RequiredTags) {
 			continue
@@ -315,17 +329,21 @@ func (s *VotingService) BuildPersonalizedBallot(ctx context.Context, tenantID, e
 		if p.RandomizeOrder && len(list) > 1 {
 			shuffleCandidates(list)
 		}
+		modulus := ""
+		if ck, ok := cachedKeys.byPosition[p.ID]; ok {
+			modulus = ck.modulusB64
+		}
 		eligible = append(eligible, EligiblePosition{
 			Position:      p,
 			Candidates:    list,
-			RSAModulusB64: keyByPos[p.ID],
+			RSAModulusB64: modulus,
 		})
 	}
 
 	return PersonalizedBallot{
 		Election:       el,
 		Voter:          voter,
-		ElectionPubB64: pubB64,
+		ElectionPubB64: cachedKeys.electionPubB64,
 		Positions:      eligible,
 	}, nil
 }

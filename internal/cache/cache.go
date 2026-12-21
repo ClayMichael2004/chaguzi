@@ -12,8 +12,9 @@ import (
 var ErrNotFound = errors.New("cache key not found")
 
 const (
-	memSweepInterval = 2 * time.Minute
-	memMaxEntries    = 10000
+	memSweepInterval      = 2 * time.Minute
+	memMaxEntries         = 10000
+	memInlineEvictBudget  = 64
 )
 
 // Store defines key-value, atomic counter, and health operations used for OTPs and rate limits.
@@ -87,7 +88,7 @@ type memEntry struct {
 
 // MemoryStore provides an in-memory Store with bounded expiry sweeping for tests and single-instance dev.
 type MemoryStore struct {
-	mu     sync.Mutex
+	mu     sync.RWMutex
 	items  map[string]memEntry
 	now    func() time.Time
 	stopCh chan struct{}
@@ -135,12 +136,35 @@ func (m *MemoryStore) evictExpiredLocked(now time.Time) int {
 	return removed
 }
 
+// evictSampleLocked inspects at most memInlineEvictBudget entries so inline eviction on writes is strictly O(1).
+func (m *MemoryStore) evictSampleLocked(now time.Time) {
+	checked := 0
+	for k, e := range m.items {
+		if now.After(e.expiresAt) {
+			delete(m.items, k)
+		}
+		checked++
+		if checked >= memInlineEvictBudget {
+			return
+		}
+	}
+}
+
 func (m *MemoryStore) Get(_ context.Context, key string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.mu.RLock()
 	e, ok := m.items[key]
-	if !ok || m.now().After(e.expiresAt) {
-		delete(m.items, key)
+	now := m.now()
+	expired := ok && now.After(e.expiresAt)
+	m.mu.RUnlock()
+	if !ok {
+		return "", ErrNotFound
+	}
+	if expired {
+		m.mu.Lock()
+		if cur, still := m.items[key]; still && m.now().After(cur.expiresAt) {
+			delete(m.items, key)
+		}
+		m.mu.Unlock()
 		return "", ErrNotFound
 	}
 	return e.val, nil
@@ -151,7 +175,7 @@ func (m *MemoryStore) Set(_ context.Context, key, val string, ttl time.Duration)
 	defer m.mu.Unlock()
 	now := m.now()
 	if len(m.items) > memMaxEntries {
-		m.evictExpiredLocked(now)
+		m.evictSampleLocked(now)
 	}
 	m.items[key] = memEntry{val: val, expiresAt: now.Add(ttl)}
 	return nil
@@ -169,7 +193,7 @@ func (m *MemoryStore) IncrWithTTL(_ context.Context, key string, ttl time.Durati
 	defer m.mu.Unlock()
 	now := m.now()
 	if len(m.items) > memMaxEntries {
-		m.evictExpiredLocked(now)
+		m.evictSampleLocked(now)
 	}
 	e, ok := m.items[key]
 	if !ok || now.After(e.expiresAt) {
