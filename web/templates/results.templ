@@ -39,7 +39,7 @@ templ CertifiedResultsPage(
 	positions []LeaderboardPosition,
 ) {
 	@Layout(meta) {
-		<div class="hero-banner hero-banner-brand hero-banner-compact">
+		<div class="hero-banner hero-banner-brand">
 			<div class="hero-top-row">
 				<div class="hero-tag-row">
 					<span class="hero-tag">{ org.Name }</span>
@@ -47,7 +47,7 @@ templ CertifiedResultsPage(
 				</div>
 			</div>
 			<div>
-				<h2 class="hero-title hero-title-sm">Official Certified Results</h2>
+				<h2 class="hero-title">Official Certified Results</h2>
 				<p class="hero-desc">{ el.Title } — Every eligible voter is accounted for below across cast votes, explicit abstentions, and non-voters (absent).</p>
 			</div>
 		</div>

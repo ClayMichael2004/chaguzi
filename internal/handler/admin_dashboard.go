@@ -80,7 +80,7 @@ func (h *AdminDashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request
 
 	rawElections, err := h.elections.ListElections(r.Context(), tenant.ID)
 	if err != nil {
-		http.Error(w, "Unable to load elections", http.StatusInternalServerError)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Elections", "We could not load organization elections right now. Please try again.")
 		return
 	}
 
@@ -255,7 +255,7 @@ func (h *AdminDashboardHandler) TeamPage(w http.ResponseWriter, r *http.Request)
 	}
 	members, err := h.users.ListUsers(r.Context(), tenant.ID)
 	if err != nil {
-		http.Error(w, "Unable to list members", http.StatusInternalServerError)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Team", "We could not load organization members right now. Please try again.")
 		return
 	}
 	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Team & Roles", adminNavLinks(tenant.Slug, "team", adminUser.Role))

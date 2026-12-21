@@ -46,7 +46,7 @@ func LandingPage(meta PageMeta, errorMsg string, opts LandingOptions) templ.Comp
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner hero-banner-brand\"><div class=\"hero-top-row\"><span class=\"hero-tag\">Chaguzi Institutional Voting</span> <span class=\"badge-status CERTIFIED\">Institutional Portal</span></div><div><h2 class=\"hero-title\">Run fair, private elections for your organization</h2><p class=\"hero-desc\">Built for schools, universities, SACCOs, and organizations. Voters confirm their identity with a quick email or SMS code, and every vote stays completely private and anonymous.</p></div><div class=\"hero-metrics\"><div><div class=\"metric-lbl\">Voter Access</div><div class=\"metric-val\">Email or SMS Code</div></div><div><div class=\"metric-lbl\">Organization Privacy</div><div class=\"metric-val\">Private Organization Spaces</div></div><div><div class=\"metric-lbl\">Ballot Privacy</div><div class=\"metric-val metric-val-accent\">Private & Anonymous Voting</div></div></div></div><div class=\"grid-12\"><div class=\"card-panel card-panel-accent-top col-span-7\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Register an Organization</h3><p class=\"panel-subtitle\">Create a private workspace for your school or institution.</p></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner hero-banner-brand\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">Chaguzi Institutional Voting</span> <span class=\"badge-status CERTIFIED\">Institutional Portal</span></div></div><div><h2 class=\"hero-title\">Run fair, private elections for your organization</h2><p class=\"hero-desc\">Built for schools, universities, SACCOs, and organizations. Voters confirm their identity with a quick email or SMS code, and every vote stays completely private and anonymous.</p></div><div class=\"hero-metrics\"><div><div class=\"metric-lbl\">Voter Access</div><div class=\"metric-val\">Email or SMS Code</div></div><div><div class=\"metric-lbl\">Organization Privacy</div><div class=\"metric-val\">Private Organization Spaces</div></div><div><div class=\"metric-lbl\">Ballot Privacy</div><div class=\"metric-val metric-val-accent\">Private & Anonymous Voting</div></div></div></div><div class=\"grid-12\"><div class=\"card-panel card-panel-accent-top col-span-7\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Register an Organization</h3><p class=\"panel-subtitle\">Create a private workspace for your school or institution.</p></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -58,7 +58,7 @@ func LandingPage(meta PageMeta, errorMsg string, opts LandingOptions) templ.Comp
 				var templ_7745c5c3_Var3 string
 				templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(errorMsg)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/landing.templ`, Line: 46, Col: 45}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/landing.templ`, Line: 48, Col: 45}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 				if templ_7745c5c3_Err != nil {

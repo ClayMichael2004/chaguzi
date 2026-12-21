@@ -49,6 +49,12 @@ type AdminSessionStore interface {
 	GetUserByID(ctx context.Context, tenantID, userID uuid.UUID) (domain.OrgUser, error)
 }
 
+// AdminSessionWithUserStore is an optional single-query fast path that avoids
+// two sequential database transactions on every authenticated admin request.
+type AdminSessionWithUserStore interface {
+	GetAdminSessionWithUser(ctx context.Context, tenantID uuid.UUID, tokenHash string) (domain.AdminSession, domain.OrgUser, error)
+}
+
 func CurrentAdmin(ctx context.Context) (domain.OrgUser, bool) {
 	u, ok := ctx.Value(adminCtxKey).(domain.OrgUser)
 	return u, ok
@@ -167,20 +173,37 @@ func RequireAdmin(sessions AdminSessionStore, pepper []byte, allowedRoles ...dom
 			}
 
 			tokenHash := crypto.HashIdentifier(pepper, c.Value)
-			sess, err := sessions.GetAdminSession(r.Context(), tenant.ID, tokenHash)
-			if err != nil {
-				if errors.Is(err, store.ErrNotFound) {
+			var user domain.OrgUser
+			if fast, ok := sessions.(AdminSessionWithUserStore); ok {
+				_, user, err = fast.GetAdminSessionWithUser(r.Context(), tenant.ID, tokenHash)
+				if err != nil {
+					if errors.Is(err, store.ErrNotFound) {
+						http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/login", http.StatusSeeOther)
+						return
+					}
+					http.Error(w, "Session verification failed", http.StatusInternalServerError)
+					return
+				}
+				if !user.IsActive {
 					http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/login", http.StatusSeeOther)
 					return
 				}
-				http.Error(w, "Session verification failed", http.StatusInternalServerError)
-				return
-			}
+			} else {
+				sess, sessErr := sessions.GetAdminSession(r.Context(), tenant.ID, tokenHash)
+				if sessErr != nil {
+					if errors.Is(sessErr, store.ErrNotFound) {
+						http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/login", http.StatusSeeOther)
+						return
+					}
+					http.Error(w, "Session verification failed", http.StatusInternalServerError)
+					return
+				}
 
-			user, err := sessions.GetUserByID(r.Context(), tenant.ID, sess.UserID)
-			if err != nil || !user.IsActive {
-				http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/login", http.StatusSeeOther)
-				return
+				user, err = sessions.GetUserByID(r.Context(), tenant.ID, sess.UserID)
+				if err != nil || !user.IsActive {
+					http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/login", http.StatusSeeOther)
+					return
+				}
 			}
 
 			if len(allowed) > 0 && !allowed[user.Role] {

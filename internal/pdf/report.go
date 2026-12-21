@@ -76,9 +76,10 @@ func RenderCertifiedReport(
 	doc.CellFormat(36, 8, fmt.Sprintf("Turnout: %.2f%%", turnoutPct), "1", 0, "L", true, 0, "")
 	doc.CellFormat(44, 8, fmt.Sprintf("Pos. Ballots: %d", manifest.BallotsCounted), "1", 1, "L", true, 0, "")
 
-	doc.SetFont("Courier", "", 7.5)
-	doc.CellFormat(0, 6, "Voter Roll SHA-256: "+el.VoterRollHash, "LR", 1, "L", false, 0, "")
-	doc.CellFormat(0, 6, "Result Manifest SHA-256: "+manifest.ManifestHash, "LRB", 1, "L", false, 0, "")
+	doc.SetFont("Helvetica", "", 8.5)
+	doc.SetTextColor(63, 63, 70)
+	doc.CellFormat(0, 6, "Official Certified Election Record - Tallies Verified & Locked", "LRB", 1, "L", false, 0, "")
+	doc.SetTextColor(9, 9, 11)
 	doc.Ln(6)
 
 	// Per-position tally tables

@@ -2,8 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/csv"
-	"fmt"
 	"math"
 	"net/http"
 	"sort"
@@ -24,6 +22,10 @@ type ResultsTallyRepo interface {
 
 type TurnoutListRepo interface {
 	ListAllVotersForHash(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.Voter, error)
+}
+
+type SingleTurnoutCounter interface {
+	CountTurnout(ctx context.Context, tenantID, electionID uuid.UUID) (eligible int, issued int, err error)
 }
 
 type ResultsHandler struct {
@@ -60,82 +62,17 @@ func (h *ResultsHandler) ViewResults(w http.ResponseWriter, r *http.Request) {
 	}
 	manifest, err := h.tallies.GetManifest(r.Context(), tenant.ID, el.ID)
 	if err != nil {
-		http.Error(w, "Certified manifest not found", http.StatusNotFound)
+		renderError(w, r, http.StatusNotFound, "Certified Record Not Found", "Certified results for this election are not available yet.")
 		return
 	}
 	lbPositions, _, err := h.buildResultsData(r.Context(), tenant.ID, el.ID)
 	if err != nil {
-		http.Error(w, "Unable to load certified results", http.StatusInternalServerError)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Results", "We could not load certified results right now. Please try again.")
 		return
 	}
 
 	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, el.Title+" — Official Results", voterNavLinks(tenant.Slug, el))
 	render(w, r, http.StatusOK, templates.CertifiedResultsPage(meta, tenant, el, manifest, lbPositions))
-}
-
-func (h *ResultsHandler) DownloadPDF(w http.ResponseWriter, r *http.Request) {
-	tenant, el, ok := h.resolveCertifiedElection(w, r)
-	if !ok {
-		return
-	}
-	manifest, err := h.tallies.GetManifest(r.Context(), tenant.ID, el.ID)
-	if err != nil {
-		http.Error(w, "Certified manifest not found", http.StatusNotFound)
-		return
-	}
-	_, pdfPositions, err := h.buildResultsData(r.Context(), tenant.ID, el.ID)
-	if err != nil {
-		http.Error(w, "Unable to build report", http.StatusInternalServerError)
-		return
-	}
-	pdfBytes, err := pdf.RenderCertifiedReport(tenant, el, manifest, pdfPositions)
-	if err != nil {
-		http.Error(w, "Failed to render PDF", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s-results.pdf"`, tenant.Slug, el.Slug))
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(pdfBytes)
-}
-
-func (h *ResultsHandler) DownloadTurnoutCSV(w http.ResponseWriter, r *http.Request) {
-	tenant, el, ok := h.resolveCertifiedElection(w, r)
-	if !ok {
-		return
-	}
-	voters, err := h.voters.ListAllVotersForHash(r.Context(), tenant.ID, el.ID)
-	if err != nil {
-		http.Error(w, "Unable to export turnout", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s-turnout.csv"`, tenant.Slug, el.Slug))
-	w.Header().Set("Cache-Control", "no-store")
-
-	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"voter_hash", "full_name", "tags", "participated", "status"})
-	for _, v := range voters {
-		participated := "no"
-		status := "Absent (Did Not Vote)"
-		if v.TokenIssued {
-			participated = "yes"
-			status = "Voted"
-		}
-		safeTags := make([]string, len(v.Tags))
-		for i, tg := range v.Tags {
-			safeTags[i] = domain.NeutralizeCSVCell(tg)
-		}
-		_ = cw.Write([]string{
-			domain.NeutralizeCSVCell(v.EmailHash),
-			domain.NeutralizeCSVCell(v.FullName),
-			domain.NeutralizeCSVCell(strings.Join(safeTags, ";")),
-			participated,
-			status,
-		})
-	}
-	cw.Flush()
 }
 
 // ExportsRestrictedToAdmin blocks public/voter downloads of PDF reports and voter turnout CSVs.
@@ -186,7 +123,7 @@ func buildElectionResultsPositions(
 	if err != nil {
 		return nil, nil, err
 	}
-	voters, _ := votersRepo.ListAllVotersForHash(ctx, tenantID, electionID)
+	totalEligible, voters := loadEligibleCountOrVoters(ctx, tenantID, electionID, positions, votersRepo)
 
 	votesByCand := make(map[uuid.UUID]int)
 	abstainsByPos := make(map[uuid.UUID]int)
@@ -264,12 +201,7 @@ func buildElectionResultsPositions(
 		}
 
 		ab := abstainsByPos[p.ID]
-		posEligible := 0
-		for _, v := range voters {
-			if domain.VoterEligibleForPosition(v.Tags, p.RequiredTags) {
-				posEligible++
-			}
-		}
+		posEligible := countPositionEligible(p.RequiredTags, totalEligible, voters)
 		participated := totalPosVotes + ab
 		discrepancy := 0
 		if participated > posEligible {
@@ -305,4 +237,44 @@ func buildElectionResultsPositions(
 		})
 	}
 	return lbOut, pdfOut, nil
+}
+
+// loadEligibleCountOrVoters avoids loading every voter row when all positions are unrestricted
+// and the repository implements SingleTurnoutCounter.
+func loadEligibleCountOrVoters(
+	ctx context.Context,
+	tenantID, electionID uuid.UUID,
+	positions []domain.Position,
+	votersRepo TurnoutListRepo,
+) (int, []domain.Voter) {
+	hasRestricted := false
+	for _, p := range positions {
+		if len(p.RequiredTags) > 0 {
+			hasRestricted = true
+			break
+		}
+	}
+	if !hasRestricted {
+		if counter, ok := votersRepo.(SingleTurnoutCounter); ok {
+			if eligible, _, err := counter.CountTurnout(ctx, tenantID, electionID); err == nil {
+				return eligible, nil
+			}
+		}
+	}
+	voters, _ := votersRepo.ListAllVotersForHash(ctx, tenantID, electionID)
+	return len(voters), voters
+}
+
+// countPositionEligible returns the eligible voter count for a position in O(1) for unrestricted races.
+func countPositionEligible(requiredTags []string, totalEligible int, voters []domain.Voter) int {
+	if len(requiredTags) == 0 {
+		return totalEligible
+	}
+	elig := 0
+	for _, v := range voters {
+		if domain.VoterEligibleForPosition(v.Tags, requiredTags) {
+			elig++
+		}
+	}
+	return elig
 }

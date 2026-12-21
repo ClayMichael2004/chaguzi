@@ -267,6 +267,30 @@ func (s *TenantStore) GetAdminSession(ctx context.Context, tenantID uuid.UUID, t
 	return sess, err
 }
 
+// GetAdminSessionWithUser fetches both the active admin session and the linked organization user
+// in a single tenant-scoped JOIN query, cutting admin authentication round-trips in half.
+func (s *TenantStore) GetAdminSessionWithUser(ctx context.Context, tenantID uuid.UUID, tokenHash string) (domain.AdminSession, domain.OrgUser, error) {
+	var sess domain.AdminSession
+	var u domain.OrgUser
+	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			SELECT s.id, s.tenant_id, s.user_id, s.token_hash, s.expires_at, s.created_at,
+			       u.id, u.tenant_id, u.full_name, u.email, u.password_hash, u.role, u.avatar_key, u.is_active, u.created_at, u.updated_at
+			FROM admin_sessions s
+			INNER JOIN org_users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
+			WHERE s.tenant_id = $1 AND s.token_hash = $2 AND s.expires_at > NOW()
+		`, tenantID, tokenHash).
+			Scan(
+				&sess.ID, &sess.TenantID, &sess.UserID, &sess.TokenHash, &sess.ExpiresAt, &sess.CreatedAt,
+				&u.ID, &u.TenantID, &u.FullName, &u.Email, &u.PasswordHash, &u.Role, &u.AvatarKey, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+			)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sess, u, ErrNotFound
+	}
+	return sess, u, err
+}
+
 func (s *TenantStore) DeleteAdminSession(ctx context.Context, tenantID uuid.UUID, tokenHash string) error {
 	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `DELETE FROM admin_sessions WHERE tenant_id = $1 AND token_hash = $2`, tenantID, tokenHash)

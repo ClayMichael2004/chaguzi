@@ -140,7 +140,8 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.HandleFunc("GET /", pub.Landing)
 	mux.HandleFunc("POST /setup", pub.SetupOrg)
 
-	withTenant := middleware.RequireTenant(d.TenantStore, baseDomain)
+	cachedTenants := middleware.NewCachedTenantLookup(d.TenantStore, 30*time.Second)
+	withTenant := middleware.RequireTenant(cachedTenants, baseDomain)
 	withAnyAdmin := func(h http.HandlerFunc) http.Handler {
 		return withTenant(middleware.RequireAdmin(d.TenantStore, cfg.OTPPepper,
 			domain.RoleOwner, domain.RoleReturningOfficer, domain.RoleObserver,

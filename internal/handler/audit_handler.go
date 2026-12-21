@@ -59,12 +59,12 @@ func (h *AuditHandler) ViewAuditLog(w http.ResponseWriter, r *http.Request) {
 	}
 	valid, total, err := h.audit.VerifyTenantChain(r.Context(), tenant.ID)
 	if err != nil {
-		http.Error(w, "Unable to verify audit chain", http.StatusInternalServerError)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Verify Audit Chain", "We could not verify the integrity of the audit log right now. Please try again.")
 		return
 	}
 	logs, err := h.audit.List(r.Context(), tenant.ID, nil, 250)
 	if err != nil {
-		http.Error(w, "Unable to load audit log", http.StatusInternalServerError)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Audit Log", "We could not load recent audit entries right now. Please try again.")
 		return
 	}
 

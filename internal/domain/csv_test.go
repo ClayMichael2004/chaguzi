@@ -84,3 +84,49 @@ func TestNeutralizeCSVCell(t *testing.T) {
 		}
 	}
 }
+
+func TestVoterEligibleForPositionZeroAllocAndLargeSet(t *testing.T) {
+	voterTags := []string{" faculty:computing ", "Gender:Female", "group:pwd", "year:3"}
+	reqTags := []string{"gender:female", " GROUP:PWD ", ""}
+
+	if !VoterEligibleForPosition(voterTags, nil) {
+		t.Fatal("empty required tags must always be eligible")
+	}
+	if !VoterEligibleForPosition(voterTags, reqTags) {
+		t.Fatal("expected trimmed case-insensitive match to be eligible")
+	}
+	if VoterEligibleForPosition(voterTags, []string{"gender:male"}) {
+		t.Fatal("expected mismatching tag to be ineligible")
+	}
+
+	allocs := testing.AllocsPerRun(100, func() {
+		if !VoterEligibleForPosition(voterTags, reqTags) {
+			t.Fatal("unexpected ineligible result")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("expected 0 allocations for typical VoterEligibleForPosition call, got %.2f", allocs)
+	}
+
+	// Verify >16 tags map fallback path
+	largeTags := make([]string, 20)
+	for i := range largeTags {
+		largeTags[i] = "club:c" + strings.Repeat("x", i+1)
+	}
+	largeTags[18] = " Gender:Female "
+	if !VoterEligibleForPosition(largeTags, []string{"gender:female"}) {
+		t.Fatal("expected >16 tags fallback to match gender:female")
+	}
+	if VoterEligibleForPosition(largeTags, []string{"group:pwd"}) {
+		t.Fatal("expected >16 tags fallback to reject missing group:pwd")
+	}
+}
+
+func BenchmarkVoterEligibleForPosition(b *testing.B) {
+	voterTags := []string{"faculty:computing", "gender:female", "group:pwd", "year:3"}
+	reqTags := []string{"gender:female", "group:pwd"}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = VoterEligibleForPosition(voterTags, reqTags)
+	}
+}

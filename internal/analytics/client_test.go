@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
 )
@@ -129,5 +131,62 @@ func TestFallbackMathIntegrityParityWithPython(t *testing.T) {
 	}
 	if !inter.HasSelectedDelta || inter.PreviousElection != "Small 2024" || inter.SelectedDeltaPP != -50.00 {
 		t.Fatalf("expected selected delta -50.00 vs Small 2024, got %+v", inter)
+	}
+}
+
+func TestClientCoalescesConcurrentColdRequests(t *testing.T) {
+	var hits atomic.Int32
+	fakePNG := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 9, 8, 7}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		time.Sleep(40 * time.Millisecond)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"engine":   "python-matplotlib",
+			"insights": []string{"ok"},
+			"charts": map[string]string{
+				"participation_pie": base64.StdEncoding.EncodeToString(fakePNG),
+			},
+		})
+	}))
+	defer srv.Close()
+
+	mem := cache.NewMemoryStore()
+	defer mem.Close()
+
+	client := NewClient(srv.URL, "")
+	req := AnalyzeRequest{
+		OrgName: "Coalesce Org",
+		SelectedElection: &ElectionAnalyticsInput{
+			ID: "e1", Title: "Guild", Status: "CERTIFIED", Eligible: 10, Voted: 5, Absent: 5,
+		},
+	}
+
+	const parallel = 6
+	var wg sync.WaitGroup
+	errs := make(chan error, parallel)
+	for i := 0; i < parallel; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := client.AnalyzeCached(context.Background(), mem, "analytics:coalesce:1", req)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if res.Engine != "python-matplotlib" || !bytes.Equal(res.Charts["participation_pie"].Data, fakePNG) {
+				errs <- context.DeadlineExceeded
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent AnalyzeCached error: %v", err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected singleflight coalescing to issue exactly 1 HTTP call, got %d", got)
+	}
+	if cached, ok := client.GetCached(context.Background(), mem, "analytics:coalesce:1"); !ok || cached.Engine != "python-matplotlib" {
+		t.Fatalf("expected warm GetCached hit after coalescing, ok=%v engine=%s", ok, cached.Engine)
 	}
 }

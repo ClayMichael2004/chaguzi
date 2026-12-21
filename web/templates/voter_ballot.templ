@@ -24,7 +24,7 @@ templ VoterBallotPage(
 			data-election-id={ ballot.Election.ID.String() }
 			data-election-pub={ ballot.ElectionPubB64 }
 		>
-			<div class="hero-banner hero-banner-brand hero-banner-compact">
+			<div class="hero-banner hero-banner-brand">
 				<div class="hero-top-row">
 					<div class="hero-tag-row">
 						<span class="hero-tag">{ org.Name }</span>
@@ -35,7 +35,7 @@ templ VoterBallotPage(
 					</span>
 				</div>
 				<div>
-					<h2 class="hero-title hero-title-sm">{ ballot.Election.Title } — Official Ballot</h2>
+					<h2 class="hero-title">{ ballot.Election.Title } — Official Ballot</h2>
 					<p class="hero-desc">Select one option for each position you are eligible to vote in, then review and cast your sealed ballot.</p>
 				</div>
 			</div>

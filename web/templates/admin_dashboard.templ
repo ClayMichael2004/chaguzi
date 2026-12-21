@@ -38,22 +38,28 @@ templ AdminDashboardPage(
 	active *ElectionSummary,
 ) {
 	@Layout(meta) {
-		<div class="page-header">
-			<div class="page-header-main">
-				<h2 class="page-title">Election Overview</h2>
-				<p class="page-subtitle">See how each election is set up, track voter turnout, and control when voting opens and closes for { org.Name }.</p>
-			</div>
-			if adminUser.Role.CanManageElections() {
-				<div class="page-actions">
-					if active != nil && (active.Election.Status == domain.StatusClosed || active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived) {
-						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/reports?election=" + active.Election.ID.String()) } class="cat-pill">Reports & Analytics</a>
-					}
-					if active != nil && (active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived) {
-						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/reports/results.pdf") } class="cat-pill active" data-no-skeleton="1">Export Certified PDF</a>
-					}
-					<button type="button" class="nav-btn" data-modal-open="createElectionModal">New Election</button>
+		<div class="hero-banner hero-banner-brand">
+			<div class="hero-top-row">
+				<div class="hero-tag-row">
+					<span class="hero-tag">{ org.Name }</span>
+					<span class="badge-status COMPLETED">Admin Workspace</span>
 				</div>
-			}
+				if adminUser.Role.CanManageElections() {
+					<div class="page-actions">
+						if active != nil && (active.Election.Status == domain.StatusClosed || active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived) {
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/reports?election=" + active.Election.ID.String()) } class="cat-pill">Reports &amp; Analytics</a>
+						}
+						if active != nil && (active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived) {
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/reports/results.pdf") } class="cat-pill active" data-no-skeleton="1">Export Certified PDF</a>
+						}
+						<button type="button" class="nav-btn" data-modal-open="createElectionModal">New Election</button>
+					</div>
+				}
+			</div>
+			<div>
+				<h2 class="hero-title">Election Overview</h2>
+				<p class="hero-desc">See how each election is set up, track voter turnout, and control when voting opens and closes for { org.Name }.</p>
+			</div>
 		</div>
 
 		if len(elections) > 1 {
@@ -498,10 +504,16 @@ templ AdminDashboardPage(
 
 templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUser, members []domain.OrgUser) {
 	@Layout(meta) {
-		<div class="page-header">
-			<div class="page-header-main">
-				<h2 class="page-title">Organization Team & Roles</h2>
-				<p class="page-subtitle">Separate duties between organization owners, returning officers, and read-only observers.</p>
+		<div class="hero-banner hero-banner-brand">
+			<div class="hero-top-row">
+				<div class="hero-tag-row">
+					<span class="hero-tag">{ org.Name }</span>
+					<span class="badge-status COMPLETED">Team &amp; Roles</span>
+				</div>
+			</div>
+			<div>
+				<h2 class="hero-title">Organization Team &amp; Roles</h2>
+				<p class="hero-desc">Separate duties between organization owners, returning officers, and read-only observers.</p>
 			</div>
 		</div>
 		<div class="grid-12">

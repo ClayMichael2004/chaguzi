@@ -70,48 +70,48 @@ def _cohort_color(tag: str, dimension: str, idx: int) -> str:
 
 
 class CandidateInput(BaseModel):
-    name: str
+    name: str = Field(..., max_length=200)
     votes: int = 0
 
 
 class PositionInput(BaseModel):
-    title: str
-    category: str = ""
-    required_labels: List[str] = Field(default_factory=list)
+    title: str = Field(..., max_length=200)
+    category: str = Field(default="", max_length=200)
+    required_labels: List[str] = Field(default_factory=list, max_length=50)
     eligible: int = 0
     votes_cast: int = 0
     abstentions: int = 0
     absent: int = 0
-    candidates: List[CandidateInput] = Field(default_factory=list)
+    candidates: List[CandidateInput] = Field(default_factory=list, max_length=250)
 
 
 class DemographicInput(BaseModel):
-    dimension: str
-    label: str
-    tag: str
+    dimension: str = Field(..., max_length=200)
+    label: str = Field(..., max_length=200)
+    tag: str = Field(..., max_length=200)
     eligible: int = 0
     voted: int = 0
     absent: int = 0
 
 
 class ElectionAnalyticsInput(BaseModel):
-    id: str
-    title: str
-    status: str
+    id: str = Field(..., max_length=200)
+    title: str = Field(..., max_length=200)
+    status: str = Field(..., max_length=64)
     is_sandbox: bool = False
-    created_at: str = ""
+    created_at: str = Field(default="", max_length=64)
     eligible: int = 0
     voted: int = 0
     absent: int = 0
     ballots_counted: int = 0
-    positions: List[PositionInput] = Field(default_factory=list)
-    demographics: List[DemographicInput] = Field(default_factory=list)
+    positions: List[PositionInput] = Field(default_factory=list, max_length=100)
+    demographics: List[DemographicInput] = Field(default_factory=list, max_length=250)
 
 
 class AnalyzeRequest(BaseModel):
-    org_name: str = "Organization"
+    org_name: str = Field(default="Organization", max_length=200)
     selected_election: Optional[ElectionAnalyticsInput] = None
-    elections: List[ElectionAnalyticsInput] = Field(default_factory=list)
+    elections: List[ElectionAnalyticsInput] = Field(default_factory=list, max_length=100)
 
 
 app = FastAPI(title="Chaguzi Analytics API", version="1.0.0")
@@ -148,9 +148,11 @@ def _sub_dec(a: float, b: float) -> float:
 
 def _fig_to_b64(fig: plt.Figure) -> str:
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=160, bbox_inches="tight", facecolor=BG_WHITE)
-    plt.close(fig)
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    try:
+        fig.savefig(buf, format="png", dpi=160, bbox_inches="tight", facecolor=BG_WHITE)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+    finally:
+        plt.close(fig)
 
 
 def _classify_race(pos: PositionInput) -> Dict[str, Any]:

@@ -124,21 +124,43 @@ func (s *TokenStore) IssueTokensIdempotent(
 		}
 
 		if alreadyIssued {
-			// Idempotent retry check: every requested position must match the exact previously blinded_msg_hash
+			// Idempotent retry check: load all existing issuances in a single query
+			// and verify every requested position matches the exact previously blinded_msg_hash.
+			type existingIssuance struct {
+				hash string
+				sig  []byte
+			}
+			rows, err := tx.Query(ctx, `
+				SELECT position_id, blinded_msg_hash, blind_signature
+				FROM voter_token_issuances
+				WHERE tenant_id = $1 AND election_id = $2 AND voter_id = $3
+			`, tenantID, electionID, voterID)
+			if err != nil {
+				return err
+			}
+			existing := make(map[uuid.UUID]existingIssuance, len(reqs))
+			for rows.Next() {
+				var posID uuid.UUID
+				var item existingIssuance
+				if err := rows.Scan(&posID, &item.hash, &item.sig); err != nil {
+					rows.Close()
+					return err
+				}
+				existing[posID] = item
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			results = make([]BlindIssueResult, 0, len(reqs))
 			for _, req := range reqs {
-				var existingHash string
-				var existingSig []byte
-				err := tx.QueryRow(ctx, `
-					SELECT blinded_msg_hash, blind_signature
-					FROM voter_token_issuances
-					WHERE tenant_id = $1 AND election_id = $2 AND voter_id = $3 AND position_id = $4
-				`, tenantID, electionID, voterID, req.PositionID).Scan(&existingHash, &existingSig)
-				if err != nil || existingHash != req.BlindedMsgHash {
+				item, ok := existing[req.PositionID]
+				if !ok || item.hash != req.BlindedMsgHash {
 					return errors.New("ballot tokens have already been issued for this voter")
 				}
 				results = append(results, BlindIssueResult{
 					PositionID:     req.PositionID,
-					BlindSignature: existingSig,
+					BlindSignature: item.sig,
 				})
 			}
 			return nil
@@ -151,23 +173,30 @@ func (s *TokenStore) IssueTokensIdempotent(
 			return err
 		}
 
+		results = make([]BlindIssueResult, 0, len(reqs))
+		batch := &pgx.Batch{}
 		for _, req := range reqs {
 			sig, err := signFn(req.PositionID, req.BlindedMsg)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `
+			batch.Queue(`
 				INSERT INTO voter_token_issuances (tenant_id, election_id, voter_id, position_id, blinded_msg_hash, blind_signature)
 				VALUES ($1, $2, $3, $4, $5, $6)
-			`, tenantID, electionID, voterID, req.PositionID, req.BlindedMsgHash, sig); err != nil {
-				return err
-			}
+			`, tenantID, electionID, voterID, req.PositionID, req.BlindedMsgHash, sig)
 			results = append(results, BlindIssueResult{
 				PositionID:     req.PositionID,
 				BlindSignature: sig,
 			})
 		}
-		return nil
+		br := tx.SendBatch(ctx, batch)
+		for range reqs {
+			if _, err := br.Exec(); err != nil {
+				_ = br.Close()
+				return err
+			}
+		}
+		return br.Close()
 	})
 	return results, err
 }
