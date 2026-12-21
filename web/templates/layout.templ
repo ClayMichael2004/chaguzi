@@ -91,117 +91,6 @@ templ Layout(meta PageMeta) {
 		</head>
 		<body class={ bodyClass(meta.Sidebar != nil) }>
 			<div id="pageProgressBar" class="page-progress-bar" aria-hidden="true"></div>
-			<div id="navSkeletonOverlay" class="nav-skeleton-overlay" aria-hidden="true" data-skeleton-active="dashboard">
-				<div class="nav-skeleton-inner" data-skeleton-variant="dashboard">
-					<div class="skeleton skeleton-title"></div>
-					<div class="skeleton skeleton-subtitle"></div>
-					<div class="nav-skeleton-grid">
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-					</div>
-					<div class="nav-skeleton-split">
-						<div class="skeleton skeleton-panel"></div>
-						<div class="skeleton skeleton-panel skeleton-panel-sm"></div>
-					</div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="builder">
-					<div class="skeleton skeleton-title"></div>
-					<div class="nav-skeleton-stepper">
-						<div class="skeleton skeleton-step"></div>
-						<div class="skeleton skeleton-step"></div>
-						<div class="skeleton skeleton-step"></div>
-					</div>
-					<div class="nav-skeleton-two-col">
-						<div class="skeleton skeleton-panel-lg"></div>
-						<div class="skeleton skeleton-panel-lg"></div>
-					</div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="candidates">
-					<div class="skeleton skeleton-title"></div>
-					<div class="nav-skeleton-stepper">
-						<div class="skeleton skeleton-step"></div>
-						<div class="skeleton skeleton-step"></div>
-						<div class="skeleton skeleton-step"></div>
-					</div>
-					<div class="nav-skeleton-split-rev">
-						<div class="skeleton skeleton-panel-lg"></div>
-						<div class="skeleton skeleton-table"></div>
-					</div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="voters">
-					<div class="skeleton skeleton-title"></div>
-					<div class="nav-skeleton-stepper">
-						<div class="skeleton skeleton-step"></div>
-						<div class="skeleton skeleton-step"></div>
-						<div class="skeleton skeleton-step"></div>
-					</div>
-					<div class="nav-skeleton-two-col">
-						<div class="skeleton skeleton-card-lg"></div>
-						<div class="skeleton skeleton-card-lg"></div>
-					</div>
-					<div class="skeleton skeleton-table"></div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="audit">
-					<div class="skeleton skeleton-title"></div>
-					<div class="nav-skeleton-two-col">
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-					</div>
-					<div class="skeleton skeleton-table-tall"></div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="team">
-					<div class="skeleton skeleton-title"></div>
-					<div class="nav-skeleton-split-rev">
-						<div class="skeleton skeleton-panel-lg"></div>
-						<div class="skeleton skeleton-table"></div>
-					</div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="ballot">
-					<div class="skeleton skeleton-hero-sm"></div>
-					<div class="skeleton skeleton-title"></div>
-					<div class="nav-skeleton-card-grid">
-						<div class="skeleton skeleton-profile-card"></div>
-						<div class="skeleton skeleton-profile-card"></div>
-						<div class="skeleton skeleton-profile-card"></div>
-					</div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="results">
-					<div class="skeleton skeleton-hero-sm"></div>
-					<div class="nav-skeleton-grid-5">
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-					</div>
-					<div class="skeleton skeleton-panel"></div>
-					<div class="skeleton skeleton-panel"></div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="portal">
-					<div class="skeleton skeleton-hero"></div>
-					<div class="nav-skeleton-split">
-						<div class="skeleton skeleton-panel-lg"></div>
-						<div class="skeleton skeleton-panel-lg"></div>
-					</div>
-				</div>
-				<div class="nav-skeleton-inner" data-skeleton-variant="reports">
-					<div class="skeleton skeleton-hero-sm"></div>
-					<div class="nav-skeleton-grid-5">
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-						<div class="skeleton skeleton-card"></div>
-					</div>
-					<div class="nav-skeleton-two-col">
-						<div class="skeleton skeleton-panel-lg"></div>
-						<div class="skeleton skeleton-panel-lg"></div>
-					</div>
-					<div class="skeleton skeleton-table"></div>
-				</div>
-			</div>
 			if meta.Sidebar != nil {
 				<div class="admin-shell" id="adminShell">
 					<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -370,6 +259,7 @@ templ Layout(meta PageMeta) {
 						</header>
 
 						<main class="container container-admin">
+							@NavSkeletonOverlay()
 							{ children... }
 						</main>
 
@@ -428,6 +318,7 @@ templ Layout(meta PageMeta) {
 				</nav>
 
 				<main class="container">
+					@NavSkeletonOverlay()
 					{ children... }
 				</main>
 
@@ -621,4 +512,349 @@ func footerBrand(orgName string) string {
 		return orgName
 	}
 	return "Chaguzi"
+}
+
+templ skelHero(actions int, hasMetrics bool) {
+	<div class="skel-hero">
+		<div class="skel-hero-top">
+			<div class="skel-tag-row">
+				<div class="skel-on-brand skel-pill"></div>
+				<div class="skel-on-brand skel-pill-sm"></div>
+			</div>
+			if actions > 0 {
+				<div class="skel-actions">
+					for i := 0; i < actions; i++ {
+						<div class="skel-on-brand skel-action-pill"></div>
+					}
+				</div>
+			}
+		</div>
+		<div class="skel-hero-body">
+			<div class="skel-on-brand skel-hero-title"></div>
+			<div class="skel-on-brand skel-hero-desc"></div>
+		</div>
+		if hasMetrics {
+			<div class="skel-hero-metrics">
+				for i := 0; i < 3; i++ {
+					<div class="skel-stack-xs">
+						<div class="skel-on-brand skel-line-xs"></div>
+						<div class="skel-on-brand skel-line-md"></div>
+					</div>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ skelStepper() {
+	<div class="builder-stepper skel-stepper">
+		for i := 0; i < 3; i++ {
+			<div class="skel-step">
+				<div class="skeleton skel-circle-sm"></div>
+				<div class="skel-stack-xs skel-flex-1">
+					<div class="skeleton skel-line-md"></div>
+					<div class="skeleton skel-line-xs"></div>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+templ skelStatCard() {
+	<div class="skel-stat-card">
+		<div class="skeleton skel-line-sm"></div>
+		<div class="skeleton skel-stat-val"></div>
+		<div class="skeleton skel-line-xs"></div>
+	</div>
+}
+
+templ skelFormCard(inputs int) {
+	<div class="skel-card">
+		<div class="skel-card-head">
+			<div class="skeleton skel-line-lg"></div>
+			<div class="skeleton skel-line-sm"></div>
+		</div>
+		<div class="skel-stack-md">
+			for i := 0; i < inputs; i++ {
+				<div class="skel-stack-xs">
+					<div class="skeleton skel-line-xs"></div>
+					<div class="skeleton skel-input"></div>
+				</div>
+			}
+			<div class="skeleton skel-btn"></div>
+		</div>
+	</div>
+}
+
+templ skelTableCard(rows int, hasAvatar bool) {
+	<div class="skel-card">
+		<div class="skel-card-head skel-card-head-row">
+			<div class="skel-stack-xs skel-flex-1">
+				<div class="skeleton skel-line-lg"></div>
+				<div class="skeleton skel-line-sm"></div>
+			</div>
+			<div class="skeleton skel-pill-sm"></div>
+		</div>
+		<div class="skel-table">
+			<div class="skel-table-head">
+				<div class="skeleton skel-line-xs"></div>
+				<div class="skeleton skel-line-xs"></div>
+				<div class="skeleton skel-line-xs skel-table-cell-hide-sm"></div>
+				<div class="skeleton skel-line-xs skel-table-cell-hide-sm"></div>
+			</div>
+			for i := 0; i < rows; i++ {
+				<div class="skel-table-row">
+					<div class="skel-cell-lead">
+						if hasAvatar {
+							<div class="skeleton skel-circle-sm"></div>
+						}
+						<div class="skeleton skel-line-md"></div>
+					</div>
+					<div class="skeleton skel-line-sm"></div>
+					<div class="skeleton skel-line-xs skel-table-cell-hide-sm"></div>
+					<div class="skeleton skel-pill-sm skel-table-cell-hide-sm"></div>
+				</div>
+			}
+		</div>
+	</div>
+}
+
+templ skelLeaderboardCard() {
+	<div class="skel-card">
+		<div class="skel-card-head skel-card-head-row">
+			<div class="skel-stack-xs skel-flex-1">
+				<div class="skeleton skel-line-lg"></div>
+				<div class="skeleton skel-line-sm"></div>
+			</div>
+			<div class="skeleton skel-pill-sm"></div>
+		</div>
+		<div class="skel-stack-sm">
+			for i := 0; i < 3; i++ {
+				<div class="skel-leaderboard-row">
+					<div class="skeleton skel-circle-md"></div>
+					<div class="skel-stack-xs skel-flex-1">
+						<div class="skeleton skel-line-md"></div>
+						<div class="skeleton skel-bar-track"></div>
+					</div>
+					<div class="skeleton skel-stat-mini"></div>
+				</div>
+			}
+		</div>
+	</div>
+}
+
+templ NavSkeletonOverlay() {
+	<div id="navSkeletonOverlay" class="nav-skeleton-overlay" aria-hidden="true" data-skeleton-active="dashboard">
+		<div class="nav-skeleton-inner" data-skeleton-variant="dashboard">
+			@skelHero(3, false)
+			<div class="stats-row">
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+			</div>
+			<div class="grid-12">
+				<div class="col-span-7">
+					@skelTableCard(4, false)
+				</div>
+				<div class="col-span-5">
+					@skelFormCard(3)
+				</div>
+			</div>
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="builder">
+			@skelHero(1, false)
+			@skelStepper()
+			<div class="grid-12">
+				<div class="col-span-6">
+					@skelFormCard(2)
+				</div>
+				<div class="col-span-6">
+					@skelFormCard(3)
+				</div>
+			</div>
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="candidates">
+			@skelHero(1, false)
+			@skelStepper()
+			<div class="grid-12">
+				<div class="col-span-5">
+					@skelFormCard(4)
+				</div>
+				<div class="col-span-7">
+					@skelTableCard(5, true)
+				</div>
+			</div>
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="voters">
+			@skelHero(1, false)
+			@skelStepper()
+			<div class="grid-12">
+				<div class="col-span-6">
+					@skelFormCard(2)
+				</div>
+				<div class="col-span-6">
+					@skelFormCard(3)
+				</div>
+			</div>
+			@skelTableCard(5, false)
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="reports">
+			@skelHero(3, false)
+			<div class="stats-row-5">
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+			</div>
+			<div class="report-chart-grid">
+				<div class="skel-card">
+					<div class="skel-card-head">
+						<div class="skeleton skel-line-lg"></div>
+						<div class="skeleton skel-line-sm"></div>
+					</div>
+					<div class="skel-chart-box skel-chart-donut-wrap">
+						<div class="skeleton skel-chart-donut"></div>
+					</div>
+				</div>
+				<div class="skel-card">
+					<div class="skel-card-head">
+						<div class="skeleton skel-line-lg"></div>
+						<div class="skeleton skel-line-sm"></div>
+					</div>
+					<div class="skel-chart-box skel-chart-bars">
+						<div class="skeleton skel-bar skel-bar-w85"></div>
+						<div class="skeleton skel-bar skel-bar-w60"></div>
+						<div class="skeleton skel-bar skel-bar-w92"></div>
+						<div class="skeleton skel-bar skel-bar-w45"></div>
+						<div class="skeleton skel-bar skel-bar-w72"></div>
+					</div>
+				</div>
+			</div>
+			@skelTableCard(4, false)
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="audit">
+			@skelHero(1, false)
+			<div class="grid-12">
+				<div class="col-span-6">
+					@skelStatCard()
+				</div>
+				<div class="col-span-6">
+					@skelStatCard()
+				</div>
+			</div>
+			@skelTableCard(6, false)
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="team">
+			@skelHero(0, false)
+			<div class="grid-12">
+				<div class="col-span-4">
+					@skelFormCard(2)
+				</div>
+				<div class="col-span-8">
+					@skelTableCard(4, true)
+				</div>
+			</div>
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="ballot">
+			@skelHero(1, false)
+			<div class="skel-chip-row">
+				<div class="skeleton skel-pill"></div>
+				<div class="skeleton skel-pill"></div>
+				<div class="skeleton skel-pill"></div>
+			</div>
+			<div class="nav-skeleton-card-grid">
+				for i := 0; i < 3; i++ {
+					<div class="skel-card skel-profile-card">
+						<div class="skel-cell-lead">
+							<div class="skeleton skel-circle-lg"></div>
+							<div class="skel-stack-xs skel-flex-1">
+								<div class="skeleton skel-line-md"></div>
+								<div class="skeleton skel-line-xs"></div>
+							</div>
+						</div>
+						<div class="skel-stack-xs">
+							<div class="skeleton skel-line-lg"></div>
+							<div class="skeleton skel-line-md"></div>
+						</div>
+						<div class="skeleton skel-btn"></div>
+					</div>
+				}
+			</div>
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="results">
+			@skelHero(0, false)
+			<div class="stats-row-5">
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+				@skelStatCard()
+			</div>
+			<div class="skeleton skel-strip"></div>
+			@skelLeaderboardCard()
+			@skelLeaderboardCard()
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="portal">
+			@skelHero(0, true)
+			<div class="grid-12">
+				<div class="col-span-7">
+					<div class="skel-card">
+						<div class="skel-card-head">
+							<div class="skeleton skel-line-lg"></div>
+						</div>
+						<div class="skel-stack-md">
+							for i := 0; i < 3; i++ {
+								<div class="skel-cell-lead">
+									<div class="skeleton skel-circle-md"></div>
+									<div class="skel-stack-xs skel-flex-1">
+										<div class="skeleton skel-line-md"></div>
+										<div class="skeleton skel-line-lg"></div>
+									</div>
+								</div>
+							}
+						</div>
+					</div>
+				</div>
+				<div class="col-span-5">
+					@skelFormCard(3)
+				</div>
+			</div>
+		</div>
+
+		<div class="nav-skeleton-inner" data-skeleton-variant="hub">
+			@skelHero(0, true)
+			<div class="skel-section-head">
+				<div class="skeleton skel-line-md"></div>
+				<div class="skeleton skel-pill-sm"></div>
+			</div>
+			<div class="grid-12">
+				for i := 0; i < 2; i++ {
+					<div class="col-span-6">
+						<div class="skel-card">
+							<div class="skel-card-head skel-card-head-row">
+								<div class="skeleton skel-line-lg"></div>
+								<div class="skeleton skel-pill-sm"></div>
+							</div>
+							<div class="skel-stack-xs">
+								<div class="skeleton skel-line-lg"></div>
+								<div class="skeleton skel-line-md"></div>
+							</div>
+							<div class="skeleton skel-btn"></div>
+						</div>
+					</div>
+				}
+			</div>
+		</div>
+	</div>
 }

@@ -133,12 +133,14 @@ templ AdminReportsPage(
 							<p class="panel-subtitle">Voted vs. Did Not Vote (Absent)</p>
 						</div>
 					</div>
-					<img
-						src={ "/o/" + org.Slug + "/admin/reports/chart/participation_pie?election=" + selected.ID.String() }
-						alt="Participation pie chart"
-						class="report-chart-img"
-						loading="lazy"
-					/>
+					<div class="media-skeleton report-chart-frame">
+						<img
+							src={ "/o/" + org.Slug + "/admin/reports/chart/participation_pie?election=" + selected.ID.String() }
+							alt="Participation pie chart"
+							class="report-chart-img"
+							loading="lazy"
+						/>
+					</div>
 				</div>
 
 				<div class="card-panel card-panel-accent-top">
@@ -148,12 +150,14 @@ templ AdminReportsPage(
 							<p class="panel-subtitle">Turnout rates across demographic eligibility labels.</p>
 						</div>
 					</div>
-					<img
-						src={ "/o/" + org.Slug + "/admin/reports/chart/demographic_turnout?election=" + selected.ID.String() }
-						alt="Demographic turnout chart"
-						class="report-chart-img"
-						loading="lazy"
-					/>
+					<div class="media-skeleton report-chart-frame">
+						<img
+							src={ "/o/" + org.Slug + "/admin/reports/chart/demographic_turnout?election=" + selected.ID.String() }
+							alt="Demographic turnout chart"
+							class="report-chart-img"
+							loading="lazy"
+						/>
+					</div>
 				</div>
 			</div>
 
@@ -165,12 +169,14 @@ templ AdminReportsPage(
 							<p class="panel-subtitle">Reconciling candidate votes, explicit abstentions, and absent voters per post.</p>
 						</div>
 					</div>
-					<img
-						src={ "/o/" + org.Slug + "/admin/reports/chart/position_distribution?election=" + selected.ID.String() }
-						alt="Position distribution chart"
-						class="report-chart-img"
-						loading="lazy"
-					/>
+					<div class="media-skeleton report-chart-frame">
+						<img
+							src={ "/o/" + org.Slug + "/admin/reports/chart/position_distribution?election=" + selected.ID.String() }
+							alt="Position distribution chart"
+							class="report-chart-img"
+							loading="lazy"
+						/>
+					</div>
 				</div>
 			}
 
@@ -278,19 +284,23 @@ templ AdminReportsPage(
 					</div>
 				</div>
 				<div class="report-chart-grid">
-					<img
-						src={ "/o/" + org.Slug + "/admin/reports/chart/inter_election_trend?election=" + selected.ID.String() }
-						alt="Inter-election turnout comparison chart"
-						class="report-chart-img"
-						loading="lazy"
-					/>
-					if _, hasCohort := report.Charts["inter_election_cohort"]; hasCohort {
+					<div class="media-skeleton report-chart-frame">
 						<img
-							src={ "/o/" + org.Slug + "/admin/reports/chart/inter_election_cohort?election=" + selected.ID.String() }
-							alt="Inter-election cohort comparison chart"
+							src={ "/o/" + org.Slug + "/admin/reports/chart/inter_election_trend?election=" + selected.ID.String() }
+							alt="Inter-election turnout comparison chart"
 							class="report-chart-img"
 							loading="lazy"
 						/>
+					</div>
+					if _, hasCohort := report.Charts["inter_election_cohort"]; hasCohort {
+						<div class="media-skeleton report-chart-frame">
+							<img
+								src={ "/o/" + org.Slug + "/admin/reports/chart/inter_election_cohort?election=" + selected.ID.String() }
+								alt="Inter-election cohort comparison chart"
+								class="report-chart-img"
+								loading="lazy"
+							/>
+						</div>
 					}
 				</div>
 				<div class="table-responsive">
