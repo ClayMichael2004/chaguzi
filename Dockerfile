@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.27-alpine AS builder
+ARG GO_VERSION=1.27
+FROM golang:${GO_VERSION}-alpine AS builder
 WORKDIR /src
 RUN apk add --no-cache ca-certificates
 COPY go.mod go.sum ./

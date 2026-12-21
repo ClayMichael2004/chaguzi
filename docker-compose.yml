@@ -1,12 +1,12 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-chaguzi}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chaguzi_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-chaguzi}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -14,16 +14,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - chaguzi-net
 
   redis:
-    image: redis:7-alpine
+    image: ${REDIS_IMAGE:-redis:7-alpine}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - chaguzi-net
 
   migrate:
     build: .
@@ -34,38 +38,51 @@ services:
         condition: service_healthy
     environment:
       CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-chaguzi}:${POSTGRES_PASSWORD:-chaguzi_dev_password}@postgres:5432/${POSTGRES_DB:-chaguzi}?sslmode=disable}
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://${POSTGRES_USER:-chaguzi}:${POSTGRES_PASSWORD:-chaguzi_dev_password}@postgres:5432/${POSTGRES_DB:-chaguzi}?sslmode=disable}
       SESSION_SECRET: ${SESSION_SECRET:-change-this-to-at-least-32-random-characters-in-prod}
       KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
       OTP_PEPPER: ${OTP_PEPPER:-change-this-otp-pepper-in-production}
+    networks:
+      - chaguzi-net
 
   analytics:
     build: ./services/analytics
     environment:
       CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
       ANALYTICS_API_SECRET: ${ANALYTICS_API_SECRET:-}
+      HOST: "0.0.0.0"
       PORT: ${ANALYTICS_PORT:-8090}
       ANALYTICS_MAX_ELECTIONS: ${ANALYTICS_MAX_ELECTIONS:-100}
       ANALYTICS_MAX_POSITIONS: ${ANALYTICS_MAX_POSITIONS:-100}
       ANALYTICS_CHART_DPI: ${ANALYTICS_CHART_DPI:-160}
     ports:
-      - "${ANALYTICS_PORT:-8090}:${ANALYTICS_PORT:-8090}"
+      - "127.0.0.1:${ANALYTICS_PORT:-8090}:${ANALYTICS_PORT:-8090}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; port = os.environ.get('PORT', '8090'); urllib.request.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
+    networks:
+      - chaguzi-net
 
   chaguzi:
     build: .
     ports:
-      - "${APP_PORT:-8080}:${PORT:-8080}"
+      - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:${PORT:-8080}"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      analytics:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     environment:
       CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
-      ANALYTICS_URL: ${ANALYTICS_URL:-http://analytics:${ANALYTICS_PORT:-8090}}
+      ANALYTICS_URL: ${COMPOSE_ANALYTICS_URL:-http://analytics:${ANALYTICS_PORT:-8090}}
       ANALYTICS_API_SECRET: ${ANALYTICS_API_SECRET:-}
       ANALYTICS_TIMEOUT_SECONDS: ${ANALYTICS_TIMEOUT_SECONDS:-4}
       ANALYTICS_CACHE_TTL_MINUTES: ${ANALYTICS_CACHE_TTL_MINUTES:-15}
@@ -74,9 +91,9 @@ services:
       BASE_URL: ${BASE_URL:-http://localhost:${APP_PORT:-8080}}
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:${APP_PORT:-8080}/media}
       MAINTENANCE_MODE: ${MAINTENANCE_MODE:-false}
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-chaguzi}:${POSTGRES_PASSWORD:-chaguzi_dev_password}@postgres:5432/${POSTGRES_DB:-chaguzi}?sslmode=disable}
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://${POSTGRES_USER:-chaguzi}:${POSTGRES_PASSWORD:-chaguzi_dev_password}@postgres:5432/${POSTGRES_DB:-chaguzi}?sslmode=disable}
       DB_MAX_CONNS: ${DB_MAX_CONNS:-30}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      REDIS_URL: ${COMPOSE_REDIS_URL:-redis://redis:6379/0}
       SESSION_SECRET: ${SESSION_SECRET:-change-this-to-at-least-32-random-characters-in-prod}
       KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
       OTP_PEPPER: ${OTP_PEPPER:-change-this-otp-pepper-in-production}
@@ -118,6 +135,12 @@ services:
     volumes:
       - mediadata:/app/local_media
     restart: unless-stopped
+    networks:
+      - chaguzi-net
+
+networks:
+  chaguzi-net:
+    driver: bridge
 
 volumes:
   pgdata:

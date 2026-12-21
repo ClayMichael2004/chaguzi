@@ -22,21 +22,39 @@ Each institution gets an isolated workspace where administrators set up their ow
 - **Email:** Pluggable `EmailSender` supporting Resend, Brevo, and console logging
 - **Media Storage:** S3-compatible client supporting Cloudflare R2, Backblaze B2, MinIO, and local disk fallback
 
-## Quick Start (Local Development)
+## Quick Start
 
-1. Start PostgreSQL, Redis, and MinIO (or point `.env` at an existing PostgreSQL instance):
+### Option A — All-in-One Docker (Recommended, 1 Command)
 
-```powershell
-docker compose up -d
-```
-
-2. Copy `.env.example` to `.env` and load the environment variables:
+Make sure Docker Desktop (or Docker Engine) is running, then build and start PostgreSQL 18, Redis 7, database migrations, the Python Analytics API, and the Go web server together:
 
 ```powershell
 copy .env.example .env
+docker compose up -d --build
 ```
 
-3. Generate templates, run tests, and start the server:
+Check status, view logs, or stop everything cleanly:
+
+```powershell
+docker compose ps
+docker compose logs -f chaguzi
+docker compose down
+```
+
+Host ports bind to `127.0.0.1` by default (`8080` web app, `8090` analytics API, `5434` Postgres to avoid clashing with a local Postgres on `5432`, `6379` Redis). Inside containers, Compose automatically uses internal Docker DNS (`postgres:5432`, `redis:6379`, `http://analytics:8090`) even if your host `.env` points at `localhost`.
+
+### Option B — Run Natively (3 Terminals)
+
+1. Copy `.env.example` to `.env` and point `DATABASE_URL` at your PostgreSQL 16–18 instance.
+2. Terminal 1: Start PostgreSQL (if not already running as a service).
+3. Terminal 2: Start the optional Python Analytics API:
+
+```powershell
+cd services/analytics
+.\.venv\Scripts\uvicorn.exe app:app --host 127.0.0.1 --port 8090
+```
+
+4. Terminal 3: Generate templates, test, and start the Go server:
 
 ```powershell
 templ generate
@@ -44,7 +62,7 @@ go test ./...
 go run ./cmd/chaguzi
 ```
 
-4. Open `http://localhost:8080` in your browser to register your first organization. In development (`EMAIL_PROVIDER=console`), 6-digit OTP codes are printed as masked events in the terminal or captured by tests. For real inbox testing, set `EMAIL_PROVIDER=resend` or `EMAIL_PROVIDER=brevo`.
+Open `http://localhost:8080` in your browser to register your first organization. In development (`EMAIL_PROVIDER=console`), 6-digit OTP codes are printed as masked events in the terminal or captured by tests. For real inbox testing, set `EMAIL_PROVIDER=resend` or `EMAIL_PROVIDER=brevo`.
 
 ## Documentation
 
