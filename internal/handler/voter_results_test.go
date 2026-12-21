@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClayMichael2004/chaguzi/internal/analytics"
+	"github.com/ClayMichael2004/chaguzi/internal/cache"
 	"github.com/ClayMichael2004/chaguzi/internal/config"
 	"github.com/ClayMichael2004/chaguzi/internal/crypto"
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
@@ -61,6 +63,32 @@ type fakeTurnoutList struct {
 
 func (f fakeTurnoutList) ListAllVotersForHash(_ context.Context, _, _ uuid.UUID) ([]domain.Voter, error) {
 	return f.voters, nil
+}
+func (f fakeTurnoutList) AggregateTagTurnoutByTenant(_ context.Context, _ uuid.UUID) (map[uuid.UUID][]domain.TagTurnout, error) {
+	out := make(map[uuid.UUID][]domain.TagTurnout)
+	byElTag := make(map[uuid.UUID]map[string]*domain.TagTurnout)
+	for _, v := range f.voters {
+		if byElTag[v.ElectionID] == nil {
+			byElTag[v.ElectionID] = make(map[string]*domain.TagTurnout)
+		}
+		for _, tag := range v.Tags {
+			tt := byElTag[v.ElectionID][tag]
+			if tt == nil {
+				tt = &domain.TagTurnout{Tag: tag}
+				byElTag[v.ElectionID][tag] = tt
+			}
+			tt.Eligible++
+			if v.TokenIssued {
+				tt.Voted++
+			}
+		}
+	}
+	for elID, m := range byElTag {
+		for _, tt := range m {
+			out[elID] = append(out[elID], *tt)
+		}
+	}
+	return out, nil
 }
 
 type fakeAuditReader struct {
@@ -136,46 +164,44 @@ func TestVoterCrossElectionIsolationAndResultsStrictGating(t *testing.T) {
 	}
 	turnoutList := fakeTurnoutList{
 		voters: []domain.Voter{
-			{EmailHash: "h1", FullName: "=CMD|calc", Tags: []string{"+bad"}, TokenIssued: true},
-			{EmailHash: "h2", FullName: "Non Voter", Tags: nil, TokenIssued: false},
+			{ElectionID: elCertID, EmailHash: "h1", FullName: "=CMD|calc", Tags: []string{"gender:female", "group:pwd", "+bad"}, TokenIssued: true},
+			{ElectionID: elCertID, EmailHash: "h2", FullName: "Non Voter", Tags: []string{"gender:male"}, TokenIssued: false},
 		},
 	}
 	rh := NewResultsHandler(cfg, elRepo, ballotRepo, tallyRepo, turnoutList, st)
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results", withTenant(http.HandlerFunc(rh.ViewResults)))
-	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results.pdf", withTenant(http.HandlerFunc(rh.DownloadPDF)))
-	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/turnout.csv", withTenant(http.HandlerFunc(rh.DownloadTurnoutCSV)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results.pdf", withTenant(http.HandlerFunc(rh.ExportsRestrictedToAdmin)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/turnout.csv", withTenant(http.HandlerFunc(rh.ExportsRestrictedToAdmin)))
 
-	for _, path := range []string{"/o/kabarak/e/open-26/results", "/o/kabarak/e/open-26/results.pdf", "/o/kabarak/e/open-26/turnout.csv"} {
+	// OPEN election MUST redirect /results (no live leak)
+	openReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/e/open-26/results", nil)
+	openRec := httptest.NewRecorder()
+	mux.ServeHTTP(openRec, openReq)
+	if openRec.Code != http.StatusSeeOther || strings.Contains(openRec.Body.String(), "Sarah Wanjiku") {
+		t.Fatalf("expected OPEN election /results to redirect (303) with zero leak, got %d", openRec.Code)
+	}
+
+	// Public /results.pdf and /turnout.csv MUST be strictly blocked (403 Forbidden)
+	for _, path := range []string{"/o/kabarak/e/cert-26/results.pdf", "/o/kabarak/e/cert-26/turnout.csv", "/o/kabarak/e/open-26/results.pdf", "/o/kabarak/e/open-26/turnout.csv"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusSeeOther {
-			t.Fatalf("expected OPEN election %s to redirect (303), got %d", path, rec.Code)
-		}
-		if strings.Contains(rec.Body.String(), "Sarah Wanjiku") {
-			t.Fatalf("LIVE RESULT LEAK on %s", path)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("SECURITY FAILURE: expected public export %s to return 403 Forbidden, got %d", path, rec.Code)
 		}
 	}
 
-	// CERTIFIED election serves HTML results, %PDF- report, and formula-neutralized CSV
-	pdfReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/e/cert-26/results.pdf", nil)
-	pdfRec := httptest.NewRecorder()
-	mux.ServeHTTP(pdfRec, pdfReq)
-	if pdfRec.Code != http.StatusOK || !bytes.HasPrefix(pdfRec.Body.Bytes(), []byte("%PDF-")) {
-		t.Fatalf("expected valid certified PDF, got code=%d len=%d", pdfRec.Code, pdfRec.Body.Len())
+	// Public CERTIFIED /results HTML shows results ONLY (zero PDF/CSV download links)
+	pubResRec := httptest.NewRecorder()
+	mux.ServeHTTP(pubResRec, httptest.NewRequest(http.MethodGet, "/o/kabarak/e/cert-26/results", nil))
+	if pubResRec.Code != http.StatusOK || !strings.Contains(pubResRec.Body.String(), "Sarah Wanjiku") {
+		t.Fatalf("expected public certified results 200 with candidate name, got %d", pubResRec.Code)
+	}
+	if strings.Contains(pubResRec.Body.String(), "results.pdf") || strings.Contains(pubResRec.Body.String(), "turnout.csv") {
+		t.Fatal("expected public voter results page to contain NO PDF/CSV download links")
 	}
 
-	csvReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/e/cert-26/turnout.csv", nil)
-	csvRec := httptest.NewRecorder()
-	mux.ServeHTTP(csvRec, csvReq)
-	if csvRec.Code != http.StatusOK || !strings.Contains(csvRec.Body.String(), "'=CMD|calc") || !strings.Contains(csvRec.Body.String(), "'+bad") {
-		t.Fatalf("expected formula-neutralized CSV export, got %q", csvRec.Body.String())
-	}
-	if !strings.Contains(csvRec.Body.String(), "Voted") || !strings.Contains(csvRec.Body.String(), "Absent (Did Not Vote)") {
-		t.Fatalf("expected CSV turnout statuses Voted and Absent (Did Not Vote), got %q", csvRec.Body.String())
-	}
-
-	// Observer CAN view /admin/audit, CANNOT POST /certify
+	// Admin CAN access Reports & Records page, charts, certified PDF, turnout CSV, and demographics CSV
 	obsID := uuid.New()
 	obsTok := "obs-audit-tok"
 	sessStore := stubAdminSessions{
@@ -191,6 +217,59 @@ func TestVoterCrossElectionIsolationAndResultsStrictGating(t *testing.T) {
 	withAdmin := func(hf http.HandlerFunc) http.Handler {
 		return withTenant(middleware.RequireAdmin(sessStore, pepper, domain.RoleOwner, domain.RoleReturningOfficer, domain.RoleObserver)(hf))
 	}
+	memCache := cache.NewMemoryStore()
+	defer memCache.Close()
+	adminReports := NewAdminReportsHandler(cfg, elRepo, ballotRepo, tallyRepo, turnoutList, memCache, analytics.NewClient("", ""), st)
+	mux.Handle("GET /o/{orgSlug}/admin/reports", withAdmin(adminReports.ReportsPage))
+	mux.Handle("GET /o/{orgSlug}/admin/reports/chart/{kind}", withAdmin(adminReports.ServeChart))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/reports/results.pdf", withAdmin(adminReports.DownloadPDF))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/reports/turnout.csv", withAdmin(adminReports.DownloadTurnoutCSV))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/reports/demographics.csv", withAdmin(adminReports.DownloadDemographicsCSV))
+
+	repReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/reports?election="+elCertID.String(), nil)
+	repReq.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: obsTok})
+	repRec := httptest.NewRecorder()
+	mux.ServeHTTP(repRec, repReq)
+	if repRec.Code != http.StatusOK || !strings.Contains(repRec.Body.String(), "Reports &amp; Election Analytics") && !strings.Contains(repRec.Body.String(), "Reports & Election Analytics") {
+		t.Fatalf("expected admin reports page 200, got %d", repRec.Code)
+	}
+
+	chartReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/reports/chart/participation_pie?election="+elCertID.String(), nil)
+	chartReq.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: obsTok})
+	chartRec := httptest.NewRecorder()
+	mux.ServeHTTP(chartRec, chartReq)
+	if chartRec.Code != http.StatusOK || chartRec.Body.Len() == 0 {
+		t.Fatalf("expected admin participation_pie chart 200, got %d", chartRec.Code)
+	}
+
+	pdfReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/elections/"+elCertID.String()+"/reports/results.pdf", nil)
+	pdfReq.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: obsTok})
+	pdfRec := httptest.NewRecorder()
+	mux.ServeHTTP(pdfRec, pdfReq)
+	if pdfRec.Code != http.StatusOK || !bytes.HasPrefix(pdfRec.Body.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("expected valid admin certified PDF, got code=%d len=%d", pdfRec.Code, pdfRec.Body.Len())
+	}
+
+	csvReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/elections/"+elCertID.String()+"/reports/turnout.csv", nil)
+	csvReq.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: obsTok})
+	csvRec := httptest.NewRecorder()
+	mux.ServeHTTP(csvRec, csvReq)
+	if csvRec.Code != http.StatusOK || !strings.Contains(csvRec.Body.String(), "'=CMD|calc") || !strings.Contains(csvRec.Body.String(), "'+bad") {
+		t.Fatalf("expected formula-neutralized admin turnout CSV, got %q", csvRec.Body.String())
+	}
+	if !strings.Contains(csvRec.Body.String(), "Female") || !strings.Contains(csvRec.Body.String(), "Voted") || !strings.Contains(csvRec.Body.String(), "Absent (Did Not Vote)") {
+		t.Fatalf("expected CSV gender & turnout statuses, got %q", csvRec.Body.String())
+	}
+
+	demoReq := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/elections/"+elCertID.String()+"/reports/demographics.csv", nil)
+	demoReq.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: obsTok})
+	demoRec := httptest.NewRecorder()
+	mux.ServeHTTP(demoRec, demoReq)
+	if demoRec.Code != http.StatusOK || !strings.Contains(demoRec.Body.String(), "gender:female") || !strings.Contains(demoRec.Body.String(), "group:pwd") {
+		t.Fatalf("expected demographics CSV with gender/pwd cohorts, got code=%d body=%q", demoRec.Code, demoRec.Body.String())
+	}
+
+	// Observer CAN view /admin/audit, CANNOT POST /certify
 	mux.Handle("GET /o/{orgSlug}/admin/audit", withAdmin(ah.ViewAuditLog))
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/certify", withAdmin(ah.CertifyElection))
 

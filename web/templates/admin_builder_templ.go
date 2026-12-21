@@ -573,7 +573,7 @@ func AdminBuilderPage(
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</select></div><div class=\"form-group\"><label for=\"pos_title\">Post Title</label> <input type=\"text\" id=\"pos_title\" name=\"title\" placeholder=\"e.g. Guild President\" class=\"form-control\" required></div></div><div class=\"form-group\"><label for=\"pos_tags\">Limit to Voter Groups (optional)</label> <input type=\"text\" id=\"pos_tags\" name=\"required_tags\" placeholder=\"e.g. group:pwd or faculty:computing\" class=\"form-control\"><p class=\"form-hint\">Optional comma-separated group labels like faculty:computing. Leave blank so everyone can vote.</p></div><div class=\"checkbox-row\"><label class=\"checkbox-field\"><input type=\"checkbox\" name=\"allow_abstain\" value=\"1\" checked> Allow Abstain</label> <label class=\"checkbox-field\"><input type=\"checkbox\" name=\"randomize_order\" value=\"1\" checked> Randomize Candidate Order</label></div><button type=\"submit\" class=\"btn-primary\">Add Position</button></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</select></div><div class=\"form-group\"><label for=\"pos_title\">Post Title</label> <input type=\"text\" id=\"pos_title\" name=\"title\" placeholder=\"e.g. Guild President\" class=\"form-control\" required></div></div><div class=\"form-row-2\"><div class=\"form-group\"><label for=\"pos_gender\">Gender Eligibility</label> <select id=\"pos_gender\" name=\"gender_restriction\" class=\"form-control\"><option value=\"\">Open to All Genders</option> <option value=\"female\">Female Voters Only (Ladies)</option> <option value=\"male\">Male Voters Only</option></select></div><div class=\"form-group\"><label for=\"pos_tags\">Additional Group Labels (optional)</label> <input type=\"text\" id=\"pos_tags\" name=\"required_tags\" placeholder=\"e.g. faculty:computing\" class=\"form-control\"></div></div><div class=\"checkbox-row\"><label class=\"checkbox-field\"><input type=\"checkbox\" name=\"require_pwd\" value=\"1\"> Persons with Disabilities (PWD) Only</label> <label class=\"checkbox-field\"><input type=\"checkbox\" name=\"allow_abstain\" value=\"1\" checked> Allow Abstain</label> <label class=\"checkbox-field\"><input type=\"checkbox\" name=\"randomize_order\" value=\"1\" checked> Randomize Candidate Order</label></div><p class=\"form-hint\">Only voters matching every selected rule will see and vote on this post.</p><button type=\"submit\" class=\"btn-primary\">Add Position</button></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -591,7 +591,7 @@ func AdminBuilderPage(
 				var templ_7745c5c3_Var32 string
 				templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(p.Title)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 211, Col: 18}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 225, Col: 18}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 				if templ_7745c5c3_Err != nil {
@@ -604,7 +604,7 @@ func AdminBuilderPage(
 				var templ_7745c5c3_Var33 string
 				templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(p.CategoryName)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 212, Col: 51}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 226, Col: 51}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 				if templ_7745c5c3_Err != nil {
@@ -625,9 +625,9 @@ func AdminBuilderPage(
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var34 string
-						templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(tag)
+						templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(domain.HumanRestrictionLabel(tag))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 217, Col: 40}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 231, Col: 70}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 						if templ_7745c5c3_Err != nil {
@@ -655,7 +655,7 @@ func AdminBuilderPage(
 					var templ_7745c5c3_Var35 templ.SafeURL
 					templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/positions/" + p.ID.String() + "/delete"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 225, Col: 133}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 239, Col: 133}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 					if templ_7745c5c3_Err != nil {
@@ -668,7 +668,7 @@ func AdminBuilderPage(
 					var templ_7745c5c3_Var36 string
 					templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.ResolveAttributeValue("Remove position \"" + p.Title + "\" and any candidates registered under it?")
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 228, Col: 110}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 242, Col: 110}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var36)
 					if templ_7745c5c3_Err != nil {
@@ -705,7 +705,7 @@ func AdminBuilderPage(
 			var templ_7745c5c3_Var37 templ.SafeURL
 			templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 248, Col: 82}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 262, Col: 82}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 			if templ_7745c5c3_Err != nil {
@@ -718,7 +718,7 @@ func AdminBuilderPage(
 			var templ_7745c5c3_Var38 templ.SafeURL
 			templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 249, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_builder.templ`, Line: 263, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 			if templ_7745c5c3_Err != nil {

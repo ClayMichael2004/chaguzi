@@ -212,6 +212,35 @@ func (s *VoterStore) CountTurnoutByTenant(ctx context.Context, tenantID uuid.UUI
 	return out, err
 }
 
+// AggregateTagTurnoutByTenant returns zero-PII eligible/voted counts per eligibility tag
+// across every election for the tenant in a single SQL query (remains valid after PII purge).
+func (s *VoterStore) AggregateTagTurnoutByTenant(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID][]domain.TagTurnout, error) {
+	out := make(map[uuid.UUID][]domain.TagTurnout)
+	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT election_id, tag, COUNT(*), COUNT(*) FILTER (WHERE token_issued = TRUE)
+			FROM voters, LATERAL unnest(tags) AS tag
+			WHERE tenant_id = $1
+			GROUP BY election_id, tag
+			ORDER BY election_id, tag
+		`, tenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var elID uuid.UUID
+			var tt domain.TagTurnout
+			if err := rows.Scan(&elID, &tt.Tag, &tt.Eligible, &tt.Voted); err != nil {
+				return err
+			}
+			out[elID] = append(out[elID], tt)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // PurgeDueElections erases voter email_plain and full_name for certified elections whose retention period elapsed.
 func (s *VoterStore) PurgeDueElections(ctx context.Context, now time.Time) (int, error) {
 	purgedElections := 0

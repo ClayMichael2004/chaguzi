@@ -39,6 +39,14 @@ services:
       KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
       OTP_PEPPER: ${OTP_PEPPER:-change-this-otp-pepper-in-production}
 
+  analytics:
+    build: ./services/analytics
+    environment:
+      ANALYTICS_API_SECRET: ${ANALYTICS_API_SECRET:-}
+    ports:
+      - "${ANALYTICS_PORT:-8090}:8090"
+    restart: unless-stopped
+
   chaguzi:
     build: .
     ports:
@@ -52,6 +60,8 @@ services:
         condition: service_completed_successfully
     environment:
       CHAGUZI_ENV: ${CHAGUZI_ENV:-development}
+      ANALYTICS_URL: ${ANALYTICS_URL:-http://analytics:8090}
+      ANALYTICS_API_SECRET: ${ANALYTICS_API_SECRET:-}
       PORT: "8080"
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:8080/media}

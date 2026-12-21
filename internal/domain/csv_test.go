@@ -28,6 +28,37 @@ func TestParseVoterRollCSVAndTags(t *testing.T) {
 	}
 }
 
+func TestParseVoterRollCSVDemographicColumns(t *testing.T) {
+	csvData := "email,full_name,gender,pwd,faculty,year,tags\n" +
+		"jane@school.ac.ke,Jane Doe,Female,yes,School of Computing,Year 3,\n" +
+		"john@school.ac.ke,John Doe,M,no,Engineering,2,club:chess\n"
+
+	rows, err := ParseVoterRollCSV(strings.NewReader(csvData), []byte("pepper"))
+	if err != nil {
+		t.Fatalf("ParseVoterRollCSV with demographics failed: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 rows, got %d", len(rows))
+	}
+	var jane, john ParsedVoterRow
+	for _, r := range rows {
+		if r.Email == "jane@school.ac.ke" {
+			jane = r
+		} else if r.Email == "john@school.ac.ke" {
+			john = r
+		}
+	}
+	if !VoterEligibleForPosition(jane.Tags, []string{"gender:female", "group:pwd", "faculty:school-of-computing", "year:year-3"}) {
+		t.Fatalf("unexpected tags for Jane: %v", jane.Tags)
+	}
+	if VoterEligibleForPosition(john.Tags, []string{"gender:female"}) || VoterEligibleForPosition(john.Tags, []string{"group:pwd"}) {
+		t.Fatalf("male non-PWD voter MUST NOT hold female or pwd tags: %v", john.Tags)
+	}
+	if !VoterEligibleForPosition(john.Tags, []string{"gender:male", "faculty:engineering", "year:2", "club:chess"}) {
+		t.Fatalf("unexpected tags for John: %v", john.Tags)
+	}
+}
+
 func TestComputeVoterRollHashDeterministic(t *testing.T) {
 	v1 := Voter{EmailHash: "aaa", Tags: []string{"b", "a"}}
 	v2 := Voter{EmailHash: "bbb", Tags: []string{"c"}}

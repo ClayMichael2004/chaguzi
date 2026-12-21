@@ -1,0 +1,351 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/ClayMichael2004/chaguzi/internal/analytics"
+	"github.com/ClayMichael2004/chaguzi/internal/domain"
+)
+
+type ReportElectionRow struct {
+	Election       domain.Election
+	Eligible       int
+	Voted          int
+	Absent         int
+	BallotsCounted int
+	TurnoutPct     float64
+	IsCertified    bool
+}
+
+templ AdminReportsPage(
+	meta PageMeta,
+	org domain.Tenant,
+	selected *domain.Election,
+	reportable []domain.Election,
+	comparisons []ReportElectionRow,
+	report analytics.AnalyzeResponse,
+) {
+	@Layout(meta) {
+		<div class="hero-banner hero-banner-brand hero-banner-compact">
+			<div class="hero-top-row">
+				<div class="hero-tag-row">
+					<span class="hero-tag">{ org.Name }</span>
+					<span class="badge-status COMPLETED">Admin Only</span>
+				</div>
+				if selected != nil {
+					<div class="page-actions">
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + selected.ID.String() + "/reports/turnout.csv") } class="cat-pill" data-no-skeleton="1">Turnout CSV</a>
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + selected.ID.String() + "/reports/demographics.csv") } class="cat-pill" data-no-skeleton="1">Demographics CSV</a>
+						if selected.Status == domain.StatusCertified || selected.Status == domain.StatusArchived {
+							<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + selected.ID.String() + "/reports/results.pdf") } class="btn-primary btn-accent btn-inline" data-no-skeleton="1">Export Certified PDF</a>
+						}
+					</div>
+				}
+			</div>
+			<div>
+				<h2 class="hero-title hero-title-sm">Reports & Election Analytics</h2>
+				<p class="hero-desc">Review turnout distributions, gender &amp; PWD participation, race competitiveness, inter-election comparisons, and official downloadable records.</p>
+			</div>
+		</div>
+
+		if selected == nil {
+			<div class="card-panel card-panel-accent-top empty-state">
+				<h3 class="empty-state-title">No Closed Elections Yet</h3>
+				<p class="empty-state-desc">Once an election closes or is certified, detailed visual reports, demographic participation charts, and downloadable PDF/CSV records appear here.</p>
+				<div class="empty-state-actions">
+					<a href={ templ.SafeURL("/o/" + org.Slug + "/admin") } class="btn-primary btn-accent btn-inline">Back to Overview</a>
+				</div>
+			</div>
+		} else {
+			if len(reportable) > 1 {
+				<div class="card-panel card-panel-compact card-panel-tinted report-election-bar">
+					<span class="builder-nav-label">Inspect Election:</span>
+					<div class="category-pills">
+						for _, el := range reportable {
+							<a
+								href={ templ.SafeURL("/o/" + org.Slug + "/admin/reports?election=" + el.ID.String()) }
+								class={ electionPillClass(el.ID == selected.ID) }
+							>
+								{ el.Title } ({ string(el.Status) })
+							</a>
+						}
+					</div>
+				</div>
+			}
+
+			if selRow, ok := findSelectedRow(comparisons, selected.ID); ok {
+				<div class="stats-row-5">
+					<div class="stat-card">
+						<div class="stat-label">Eligible Voters</div>
+						<div class="stat-value">{ fmt.Sprintf("%d", selRow.Eligible) }</div>
+					</div>
+					<div class="stat-card">
+						<div class="stat-label">Voted</div>
+						<div class="stat-value stat-value-accent">{ fmt.Sprintf("%d", selRow.Voted) }</div>
+						<div class="stat-subnote">{ fmt.Sprintf("%.1f%% turnout", selRow.TurnoutPct) }</div>
+					</div>
+					<div class="stat-card">
+						<div class="stat-label">Did Not Vote (Absent)</div>
+						<div class="stat-value">{ fmt.Sprintf("%d", selRow.Absent) }</div>
+						<div class="stat-subnote">{ turnoutStr(selRow.Eligible, selRow.Absent) } of eligible</div>
+					</div>
+					<div class="stat-card">
+						<div class="stat-label">Ballots Tallied</div>
+						<div class="stat-value">{ fmt.Sprintf("%d", selRow.BallotsCounted) }</div>
+					</div>
+					<div class="stat-card">
+						<div class="stat-label">Analytics Engine</div>
+						<div class="stat-value stat-value-badge">
+							<span class="badge-status COMPLETED">{ humanAnalyticsEngine(report.Engine) }</span>
+						</div>
+					</div>
+				</div>
+			}
+
+			if len(report.Insights) > 0 {
+				<div class="card-panel card-panel-tinted">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Key Decision Insights</h3>
+							<p class="panel-subtitle">Automated statistical summary for { selected.Title }.</p>
+						</div>
+					</div>
+					<ul class="insight-list">
+						for _, ins := range report.Insights {
+							<li>{ ins }</li>
+						}
+					</ul>
+				</div>
+			}
+
+			<div class="report-chart-grid">
+				<div class="card-panel card-panel-accent-top">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Participation Distribution</h3>
+							<p class="panel-subtitle">Voted vs. Did Not Vote (Absent)</p>
+						</div>
+					</div>
+					<img
+						src={ "/o/" + org.Slug + "/admin/reports/chart/participation_pie?election=" + selected.ID.String() }
+						alt="Participation pie chart"
+						class="report-chart-img"
+						loading="lazy"
+					/>
+				</div>
+
+				<div class="card-panel card-panel-accent-top">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Gender, PWD &amp; Group Turnout</h3>
+							<p class="panel-subtitle">Turnout rates across demographic eligibility labels.</p>
+						</div>
+					</div>
+					<img
+						src={ "/o/" + org.Slug + "/admin/reports/chart/demographic_turnout?election=" + selected.ID.String() }
+						alt="Demographic turnout chart"
+						class="report-chart-img"
+						loading="lazy"
+					/>
+				</div>
+			</div>
+
+			if len(report.PositionAnalytics) > 0 {
+				<div class="card-panel card-panel-accent-top">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Ballot Distribution by Position</h3>
+							<p class="panel-subtitle">Reconciling candidate votes, explicit abstentions, and absent voters per post.</p>
+						</div>
+					</div>
+					<img
+						src={ "/o/" + org.Slug + "/admin/reports/chart/position_distribution?election=" + selected.ID.String() }
+						alt="Position distribution chart"
+						class="report-chart-img"
+						loading="lazy"
+					/>
+				</div>
+			}
+
+			if len(report.DemographicSummary) > 0 {
+				<div class="card-panel card-panel-accent-top">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Demographic &amp; Inclusion Representation</h3>
+							<p class="panel-subtitle">Zero-PII aggregate turnout across Gender, PWD, and Faculty labels.</p>
+						</div>
+					</div>
+					<div class="table-responsive">
+						<table class="table-custom">
+							<thead>
+								<tr>
+									<th>Dimension</th>
+									<th>Cohort</th>
+									<th>Eligible</th>
+									<th>Voted</th>
+									<th>Absent</th>
+									<th>Turnout %</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, d := range report.DemographicSummary {
+									<tr>
+										<td><span class="badge-tag">{ d.Dimension }</span></td>
+										<td><strong>{ d.Label }</strong></td>
+										<td class="table-num">{ fmt.Sprintf("%d", d.Eligible) }</td>
+										<td class="table-num">{ fmt.Sprintf("%d", d.Voted) }</td>
+										<td class="table-num">{ fmt.Sprintf("%d", d.Absent) }</td>
+										<td class="table-num"><strong>{ fmt.Sprintf("%.1f%%", d.TurnoutPct) }</strong></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			}
+
+			if len(report.PositionAnalytics) > 0 {
+				<div class="card-panel card-panel-accent-top">
+					<div class="panel-header panel-header-tight">
+						<div>
+							<h3 class="panel-title">Position Competitiveness &amp; Eligibility Summary</h3>
+							<p class="panel-subtitle">Winner margins, competitiveness ratings, and restricted-voter rules per seat.</p>
+						</div>
+					</div>
+					<div class="table-responsive">
+						<table class="table-custom">
+							<thead>
+								<tr>
+									<th>Position</th>
+									<th>Eligibility</th>
+									<th>Winner</th>
+									<th>Margin</th>
+									<th>Rating</th>
+									<th>Abstentions</th>
+									<th>Absent</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, p := range report.PositionAnalytics {
+									<tr>
+										<td><strong>{ p.Title }</strong></td>
+										<td>
+											if len(p.RequiredLabels) > 0 {
+												<div class="tag-row">
+													for _, lbl := range p.RequiredLabels {
+														<span class="badge-tag">{ lbl }</span>
+													}
+												</div>
+											} else {
+												<span class="muted-text">All Eligible Voters</span>
+											}
+										</td>
+										<td>{ p.Winner }</td>
+										<td class="table-num">{ fmt.Sprintf("%d (%.1f%%)", p.MarginVotes, p.MarginPct) }</td>
+										<td><span class={ competitivenessBadgeClass(p.Competitiveness) }>{ p.Competitiveness }</span></td>
+										<td class="table-num">{ fmt.Sprintf("%d", p.Abstentions) }</td>
+										<td class="table-num">{ fmt.Sprintf("%d", p.Absent) }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			}
+
+			<div class="card-panel card-panel-accent-top">
+				<div class="panel-header panel-header-tight">
+					<div>
+						<h3 class="panel-title">Inter-Election Comparisons</h3>
+						<p class="panel-subtitle">
+							{ fmt.Sprintf("Across %d completed election(s) · Average turnout: %.1f%%", report.InterElectionSummary.ElectionCount, report.InterElectionSummary.AvgTurnoutPct) }
+						</p>
+					</div>
+				</div>
+				<div class="report-chart-grid">
+					<img
+						src={ "/o/" + org.Slug + "/admin/reports/chart/inter_election_trend?election=" + selected.ID.String() }
+						alt="Inter-election turnout comparison chart"
+						class="report-chart-img"
+						loading="lazy"
+					/>
+					if _, hasCohort := report.Charts["inter_election_cohort"]; hasCohort {
+						<img
+							src={ "/o/" + org.Slug + "/admin/reports/chart/inter_election_cohort?election=" + selected.ID.String() }
+							alt="Inter-election cohort comparison chart"
+							class="report-chart-img"
+							loading="lazy"
+						/>
+					}
+				</div>
+				<div class="table-responsive">
+					<table class="table-custom">
+						<thead>
+							<tr>
+								<th>Election</th>
+								<th>Status</th>
+								<th>Eligible</th>
+								<th>Voted</th>
+								<th>Absent</th>
+								<th>Turnout %</th>
+								<th>Records</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range comparisons {
+								<tr>
+									<td><strong>{ row.Election.Title }</strong></td>
+									<td>@StatusBadge(row.Election.Status)</td>
+									<td class="table-num">{ fmt.Sprintf("%d", row.Eligible) }</td>
+									<td class="table-num">{ fmt.Sprintf("%d", row.Voted) }</td>
+									<td class="table-num">{ fmt.Sprintf("%d", row.Absent) }</td>
+									<td class="table-num"><strong>{ fmt.Sprintf("%.1f%%", row.TurnoutPct) }</strong></td>
+									<td>
+										<div class="entity-row-actions">
+											if row.IsCertified {
+												<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + row.Election.ID.String() + "/reports/results.pdf") } class="btn-sm-edit" data-no-skeleton="1">PDF</a>
+											}
+											<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + row.Election.ID.String() + "/reports/turnout.csv") } class="btn-sm-edit" data-no-skeleton="1">Turnout CSV</a>
+											<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + row.Election.ID.String() + "/reports/demographics.csv") } class="btn-sm-edit" data-no-skeleton="1">Groups CSV</a>
+										</div>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		}
+	}
+}
+
+func findSelectedRow(rows []ReportElectionRow, id interface{ String() string }) (ReportElectionRow, bool) {
+	for _, r := range rows {
+		if r.Election.ID.String() == id.String() {
+			return r, true
+		}
+	}
+	return ReportElectionRow{}, false
+}
+
+func humanAnalyticsEngine(engine string) string {
+	switch engine {
+	case "python-matplotlib":
+		return "Python Analytics"
+	case "go-fallback-svg":
+		return "Built-in Analytics"
+	default:
+		return "Analytics Ready"
+	}
+}
+
+func competitivenessBadgeClass(rating string) string {
+	switch rating {
+	case "Close Race", "Tie":
+		return "badge-status FAILED"
+	case "Landslide", "Uncontested":
+		return "badge-status COMPLETED"
+	default:
+		return "badge-status SANDBOX"
+	}
+}

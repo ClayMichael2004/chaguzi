@@ -87,3 +87,27 @@ func (s *TallyStore) GetManifest(ctx context.Context, tenantID, electionID uuid.
 	}
 	return m, err
 }
+
+// ListManifestsByTenant loads all certified manifests for a tenant in a single query.
+func (s *TallyStore) ListManifestsByTenant(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]domain.CertifiedManifest, error) {
+	out := make(map[uuid.UUID]domain.CertifiedManifest)
+	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT tenant_id, election_id, eligible_count, turnout_count, ballots_counted, manifest_hash, pdf_object_key, certified_by, certified_at
+			FROM certified_manifests WHERE tenant_id = $1
+		`, tenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var m domain.CertifiedManifest
+			if err := rows.Scan(&m.TenantID, &m.ElectionID, &m.EligibleCount, &m.TurnoutCount, &m.BallotsCounted, &m.ManifestHash, &m.PDFObjectKey, &m.CertifiedBy, &m.CertifiedAt); err != nil {
+				return err
+			}
+			out[m.ElectionID] = m
+		}
+		return rows.Err()
+	})
+	return out, err
+}

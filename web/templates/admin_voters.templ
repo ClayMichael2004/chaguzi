@@ -45,7 +45,7 @@ templ AdminVotersPage(
 								data-csv-preview="voterCsvPreview"
 								required
 							/>
-							<p class="form-hint">Columns: <code>email, full_name, tags</code>. Example: <code>jane@school.ac.ke, Jane Doe, "faculty:computing"</code></p>
+							<p class="form-hint">Columns: <code>email, full_name, gender, pwd, faculty, tags</code>. Only <code>email</code> is required. Example: <code>jane@school.ac.ke, Jane Doe, Female, yes, Computing,</code></p>
 							<div id="voterCsvPreview" class="upload-preview-box hidden" aria-live="polite"></div>
 						</div>
 						<div class="form-push-bottom">
@@ -77,9 +77,24 @@ templ AdminVotersPage(
 								<input type="text" id="voter_name" name="full_name" placeholder="Exact full name for voter verification" class="form-control"/>
 							</div>
 							<div class="form-group">
-								<label for="voter_tags">Tags (optional)</label>
-								<input type="text" id="voter_tags" name="tags" placeholder="e.g. group:pwd" class="form-control"/>
+								<label for="voter_gender">Gender</label>
+								<select id="voter_gender" name="gender" class="form-control">
+									<option value="">Not specified</option>
+									<option value="female">Female</option>
+									<option value="male">Male</option>
+									<option value="nonbinary">Non-binary / Other</option>
+								</select>
 							</div>
+						</div>
+						<div class="form-group">
+							<label for="voter_tags">Additional Group Labels (optional)</label>
+							<input type="text" id="voter_tags" name="tags" placeholder="e.g. faculty:computing" class="form-control"/>
+						</div>
+						<div class="checkbox-row">
+							<label class="checkbox-field">
+								<input type="checkbox" name="is_pwd" value="1"/>
+								Person with Disability (PWD)
+							</label>
 						</div>
 						<div class="form-push-bottom">
 							<button type="submit" class="btn-primary btn-accent">Add Voter</button>
@@ -151,7 +166,7 @@ templ AdminVotersPage(
 									if len(v.Tags) > 0 {
 										<div class="tag-row">
 											for _, tag := range v.Tags {
-												<span class="badge-tag">{ tag }</span>
+												<span class="badge-tag">{ domain.HumanTagLabel(tag) }</span>
 											}
 										</div>
 									} else {

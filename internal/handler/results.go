@@ -122,15 +122,24 @@ func (h *ResultsHandler) DownloadTurnoutCSV(w http.ResponseWriter, r *http.Reque
 			participated = "yes"
 			status = "Voted"
 		}
+		safeTags := make([]string, len(v.Tags))
+		for i, tg := range v.Tags {
+			safeTags[i] = domain.NeutralizeCSVCell(tg)
+		}
 		_ = cw.Write([]string{
 			domain.NeutralizeCSVCell(v.EmailHash),
 			domain.NeutralizeCSVCell(v.FullName),
-			domain.NeutralizeCSVCell(strings.Join(v.Tags, ";")),
+			domain.NeutralizeCSVCell(strings.Join(safeTags, ";")),
 			participated,
 			status,
 		})
 	}
 	cw.Flush()
+}
+
+// ExportsRestrictedToAdmin blocks public/voter downloads of PDF reports and voter turnout CSVs.
+func (h *ResultsHandler) ExportsRestrictedToAdmin(w http.ResponseWriter, r *http.Request) {
+	renderError(w, r, http.StatusForbidden, "Administrator Access Required", "Official PDF reports and voter turnout records are restricted to organization administrators.")
 }
 
 func (h *ResultsHandler) resolveCertifiedElection(w http.ResponseWriter, r *http.Request) (domain.Tenant, domain.Election, bool) {
@@ -153,19 +162,30 @@ func (h *ResultsHandler) resolveCertifiedElection(w http.ResponseWriter, r *http
 }
 
 func (h *ResultsHandler) buildResultsData(ctx context.Context, tenantID, electionID uuid.UUID) ([]templates.LeaderboardPosition, []pdf.PositionResult, error) {
-	positions, err := h.ballot.ListPositions(ctx, tenantID, electionID)
+	return buildElectionResultsPositions(ctx, tenantID, electionID, h.ballot, h.tallies, h.voters, h.storage)
+}
+
+func buildElectionResultsPositions(
+	ctx context.Context,
+	tenantID, electionID uuid.UUID,
+	ballot BallotCounter,
+	talliesRepo ReportsTallyRepo,
+	votersRepo TurnoutListRepo,
+	st storage.ObjectStore,
+) ([]templates.LeaderboardPosition, []pdf.PositionResult, error) {
+	positions, err := ballot.ListPositions(ctx, tenantID, electionID)
 	if err != nil {
 		return nil, nil, err
 	}
-	candidates, err := h.ballot.ListCandidates(ctx, tenantID, electionID)
+	candidates, err := ballot.ListCandidates(ctx, tenantID, electionID)
 	if err != nil {
 		return nil, nil, err
 	}
-	tallies, err := h.tallies.ListTallies(ctx, tenantID, electionID)
+	tallies, err := talliesRepo.ListTallies(ctx, tenantID, electionID)
 	if err != nil {
 		return nil, nil, err
 	}
-	voters, _ := h.voters.ListAllVotersForHash(ctx, tenantID, electionID)
+	voters, _ := votersRepo.ListAllVotersForHash(ctx, tenantID, electionID)
 
 	votesByCand := make(map[uuid.UUID]int)
 	abstainsByPos := make(map[uuid.UUID]int)
@@ -208,8 +228,8 @@ func (h *ResultsHandler) buildResultsData(ctx context.Context, tenantID, electio
 				pct = float64(v) * 100.0 / float64(totalPosVotes)
 			}
 			photoURL := ""
-			if h.storage != nil && c.PhotoKey != "" {
-				photoURL = h.storage.PublicURL(c.PhotoKey)
+			if st != nil && c.PhotoKey != "" {
+				photoURL = st.PublicURL(c.PhotoKey)
 			}
 			lbCands = append(lbCands, templates.LeaderboardCandidate{
 				Name:       c.FullName,

@@ -313,7 +313,11 @@ func (h *AdminBallotHandler) CreatePosition(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	title := strings.TrimSpace(r.FormValue("title"))
-	reqTags := domain.ParseTags(r.FormValue("required_tags"))
+	reqTags := domain.MergeDemographicTags(
+		r.FormValue("gender_restriction"),
+		r.FormValue("require_pwd") == "1",
+		r.FormValue("required_tags"),
+	)
 	allowAbstain := r.FormValue("allow_abstain") == "1"
 	randomize := r.FormValue("randomize_order") == "1"
 

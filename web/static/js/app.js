@@ -533,6 +533,7 @@
     if (/\/builder$/.test(path)) return "builder";
     if (/\/candidates$/.test(path)) return "candidates";
     if (/\/voters$/.test(path)) return "voters";
+    if (/\/admin\/reports(\/|$)/.test(path)) return "reports";
     if (/\/admin\/audit$/.test(path)) return "audit";
     if (/\/admin\/team$/.test(path)) return "team";
     if (/\/ballot$/.test(path)) return "ballot";
