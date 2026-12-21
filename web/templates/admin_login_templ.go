@@ -41,7 +41,7 @@ func AdminLoginPage(meta PageMeta, orgSlug, errorMsg string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel auth-card\"><div class=\"auth-header\"><span class=\"auth-step-kicker\">Step 1 of 2 · Credentials</span><h2 class=\"auth-title\">Admin Sign In</h2><p class=\"auth-subtitle\">Sign in to manage elections for ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel card-panel-accent-top auth-card\"><div class=\"auth-header\"><span class=\"auth-step-kicker\">Step 1 of 2 · Credentials</span><h2 class=\"auth-title\">Admin Sign In</h2><p class=\"auth-subtitle\">Sign in to manage elections for ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -158,7 +158,7 @@ func AdminVerifyOTPPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string) te
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel auth-card\"><div class=\"auth-header\"><span class=\"auth-step-kicker\">Step 2 of 2 · Security Code</span><h2 class=\"auth-title\">Two-Factor Verification</h2><p class=\"auth-subtitle\">Enter the 6-digit security code sent to <strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel card-panel-accent-top auth-card\"><div class=\"auth-header\"><span class=\"auth-step-kicker\">Step 2 of 2 · Security Code</span><h2 class=\"auth-title\">Two-Factor Verification</h2><p class=\"auth-subtitle\">Enter the 6-digit security code sent to <strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -275,7 +275,7 @@ func AdminForgotPasswordPage(meta PageMeta, orgSlug, errorMsg string) templ.Comp
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel auth-card\"><div class=\"auth-header\"><h2 class=\"auth-title\">Reset Password</h2><p class=\"auth-subtitle\">Enter your registered email to receive a password reset code.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel card-panel-accent-top auth-card\"><div class=\"auth-header\"><h2 class=\"auth-title\">Reset Password</h2><p class=\"auth-subtitle\">Enter your registered email to receive a password reset code.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -379,7 +379,7 @@ func AdminResetPasswordPage(meta PageMeta, orgSlug, maskedEmail, errorMsg string
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel auth-card\"><div class=\"auth-header\"><h2 class=\"auth-title\">Set New Password</h2><p class=\"auth-subtitle\">Enter the code sent to <strong>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel card-panel-accent-top auth-card\"><div class=\"auth-header\"><h2 class=\"auth-title\">Set New Password</h2><p class=\"auth-subtitle\">Enter the code sent to <strong>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -496,7 +496,7 @@ func AcceptInvitePage(meta PageMeta, orgSlug, token, email, role, errorMsg strin
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel auth-card\"><div class=\"auth-header\"><h2 class=\"auth-title\">Accept Team Invitation</h2><p class=\"auth-subtitle\">Join ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<div class=\"auth-stage\"><div class=\"auth-wrap\"><div class=\"card-panel card-panel-accent-top auth-card\"><div class=\"auth-header\"><h2 class=\"auth-title\">Accept Team Invitation</h2><p class=\"auth-subtitle\">Join ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

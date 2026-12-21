@@ -48,6 +48,13 @@ type voterOTPRecord struct {
 	VoterID    uuid.UUID `json:"v"`
 	CodeHash   string    `json:"h"`
 	Attempts   int       `json:"a"`
+	Email      string    `json:"m,omitempty"`
+	Phone      string    `json:"p,omitempty"`
+}
+
+type voterChannelRecord struct {
+	Email string `json:"m,omitempty"`
+	Phone string `json:"p,omitempty"`
 }
 
 type EligiblePosition struct {
@@ -197,8 +204,8 @@ func (s *VotingService) RequestVoterOTP(
 	} else {
 		voter, err = s.voters.FindByEmailHash(ctx, tenant.ID, election.ID, emailHash)
 	}
-	if err != nil || voter.TokenIssued {
-		// Anti-enumeration: do not disclose whether email is absent or already voted
+	if err != nil {
+		// Anti-enumeration: do not disclose whether email is absent
 		return challengeID, nil
 	}
 
@@ -207,6 +214,10 @@ func (s *VotingService) RequestVoterOTP(
 		if normalizeName(voter.FullName) != normalizeName(fullName) {
 			return challengeID, nil
 		}
+	}
+
+	if voter.TokenIssued {
+		return "", errors.New("You have already voted in this election. Each eligible voter may only vote once.")
 	}
 
 	code, err := crypto.GenerateOTP()
@@ -219,6 +230,8 @@ func (s *VotingService) RequestVoterOTP(
 		ElectionID: election.ID,
 		VoterID:    voter.ID,
 		CodeHash:   crypto.HashOTP(s.otpPepper, scope, code),
+		Email:      email,
+		Phone:      phone,
 	}
 	raw, _ := json.Marshal(rec)
 	if err := s.cache.Set(ctx, "otp:voter:"+challengeID, string(raw), voterOTPTTL); err != nil {
@@ -284,7 +297,77 @@ func (s *VotingService) VerifyVoterOTP(ctx context.Context, tenantID, electionID
 	}
 
 	_ = s.cache.Del(ctx, cacheKey)
+	if rec.Email != "" || rec.Phone != "" {
+		chanKey := "voter:chan:" + tenantID.String() + ":" + electionID.String() + ":" + rec.VoterID.String()
+		chanRaw, _ := json.Marshal(voterChannelRecord{Email: rec.Email, Phone: rec.Phone})
+		_ = s.cache.Set(ctx, chanKey, string(chanRaw), 30*time.Minute)
+	}
 	return rec.VoterID, nil
+}
+
+// SendParticipationConfirmation dispatches a privacy-safe confirmation (zero ballot choices)
+// over the verification channel used by the voter. Strictly idempotent per voter+election.
+func (s *VotingService) SendParticipationConfirmation(
+	ctx context.Context,
+	tenant domain.Tenant,
+	election domain.Election,
+	voterID uuid.UUID,
+	receiptHash string,
+) error {
+	confirmedKey := "voter:confirmed:" + tenant.ID.String() + ":" + election.ID.String() + ":" + voterID.String()
+	if _, err := s.cache.Get(ctx, confirmedKey); err == nil {
+		return nil
+	}
+	// Mark as confirmed first (best-effort single dispatch against double clicks/retries).
+	_ = s.cache.Set(ctx, confirmedKey, "1", 24*time.Hour)
+
+	chanKey := "voter:chan:" + tenant.ID.String() + ":" + election.ID.String() + ":" + voterID.String()
+	var ch voterChannelRecord
+	if raw, err := s.cache.Get(ctx, chanKey); err == nil {
+		_ = json.Unmarshal([]byte(raw), &ch)
+	}
+	if ch.Email == "" {
+		if voter, err := s.voters.FindByID(ctx, tenant.ID, election.ID, voterID); err == nil && voter.EmailPlain != "" {
+			ch.Email = voter.EmailPlain
+		}
+	}
+
+	refCode := mailer.FormatConfirmationCode(receiptHash)
+	castAt := time.Now().UTC().Format("2006-01-02 15:04 UTC")
+	var firstErr error
+
+	if ch.Phone != "" {
+		if smsConf, ok := s.sms.(mailer.ConfirmationSMSSender); ok {
+			if err := smsConf.SendVoteConfirmationSMS(ctx, mailer.SMSConfirmationMessage{
+				To:            ch.Phone,
+				OrgName:       tenant.Name,
+				ElectionTitle: election.Title,
+				ReferenceCode: refCode,
+			}); err != nil {
+				log.Printf("[confirm] sms confirmation failed for election %s: %v", election.ID, err)
+				firstErr = err
+			}
+		}
+	}
+	if ch.Email != "" {
+		if emailConf, ok := s.mailer.(mailer.ConfirmationEmailSender); ok {
+			if err := emailConf.SendVoteConfirmation(ctx, mailer.VoteConfirmationMessage{
+				To:            ch.Email,
+				OrgName:       tenant.Name,
+				ElectionTitle: election.Title,
+				ReferenceCode: refCode,
+				CastAtUTC:     castAt,
+			}); err != nil {
+				log.Printf("[confirm] email confirmation failed for election %s: %v", election.ID, err)
+				if firstErr == nil {
+					firstErr = err
+				}
+			}
+		}
+	}
+
+	_ = s.cache.Del(ctx, chanKey)
+	return firstErr
 }
 
 // BuildPersonalizedBallot filters positions by voter-roll tags, attaches per-position RSA public moduli,

@@ -313,7 +313,7 @@ func AdminBuilderPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, " <div class=\"grid-12\"><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Categories</h3><p class=\"panel-subtitle\">Group related positions together (e.g. Executive Council, Faculty Reps).</p></div><span class=\"count-pill\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, " <div class=\"grid-12\"><div class=\"card-panel card-panel-accent-top col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Categories</h3><p class=\"panel-subtitle\">Group related positions together (e.g. Executive Council, Faculty Reps).</p></div><span class=\"count-pill\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -492,7 +492,7 @@ func AdminBuilderPage(
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</div></div><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Posts / Positions</h3><p class=\"panel-subtitle\">Add each seat being voted on and optionally limit who can vote for it.</p></div><span class=\"count-pill\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</div></div><div class=\"card-panel card-panel-accent-top col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Posts / Positions</h3><p class=\"panel-subtitle\">Add each seat being voted on and optionally limit who can vote for it.</p></div><span class=\"count-pill\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

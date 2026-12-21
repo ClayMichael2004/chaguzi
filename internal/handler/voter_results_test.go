@@ -39,6 +39,9 @@ func (s *stubVoterWorkflow) IssueBlindTokens(_ context.Context, _, _, _ uuid.UUI
 func (s *stubVoterWorkflow) CastAnonymousBallot(_ context.Context, _, _ uuid.UUID, _ []service.AnonymousCastItem) (string, error) {
 	return s.castReceipt, nil
 }
+func (s *stubVoterWorkflow) SendParticipationConfirmation(_ context.Context, _ domain.Tenant, _ domain.Election, _ uuid.UUID, _ string) error {
+	return nil
+}
 
 type fakeResultsTallyRepo struct {
 	tallies  []domain.TallyRow
@@ -132,7 +135,10 @@ func TestVoterCrossElectionIsolationAndResultsStrictGating(t *testing.T) {
 		manifest: domain.CertifiedManifest{EligibleCount: 100, TurnoutCount: 42, BallotsCounted: 42, ManifestHash: "mhash", CertifiedAt: time.Now()},
 	}
 	turnoutList := fakeTurnoutList{
-		voters: []domain.Voter{{EmailHash: "h1", FullName: "=CMD|calc", Tags: []string{"+bad"}, TokenIssued: true}},
+		voters: []domain.Voter{
+			{EmailHash: "h1", FullName: "=CMD|calc", Tags: []string{"+bad"}, TokenIssued: true},
+			{EmailHash: "h2", FullName: "Non Voter", Tags: nil, TokenIssued: false},
+		},
 	}
 	rh := NewResultsHandler(cfg, elRepo, ballotRepo, tallyRepo, turnoutList, st)
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results", withTenant(http.HandlerFunc(rh.ViewResults)))
@@ -164,6 +170,9 @@ func TestVoterCrossElectionIsolationAndResultsStrictGating(t *testing.T) {
 	mux.ServeHTTP(csvRec, csvReq)
 	if csvRec.Code != http.StatusOK || !strings.Contains(csvRec.Body.String(), "'=CMD|calc") || !strings.Contains(csvRec.Body.String(), "'+bad") {
 		t.Fatalf("expected formula-neutralized CSV export, got %q", csvRec.Body.String())
+	}
+	if !strings.Contains(csvRec.Body.String(), "Voted") || !strings.Contains(csvRec.Body.String(), "Absent (Did Not Vote)") {
+		t.Fatalf("expected CSV turnout statuses Voted and Absent (Did Not Vote), got %q", csvRec.Body.String())
 	}
 
 	// Observer CAN view /admin/audit, CANNOT POST /certify

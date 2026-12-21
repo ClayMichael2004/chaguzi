@@ -18,9 +18,78 @@ type OTPMessage struct {
 	ExpiresIn string
 }
 
+// VoteConfirmationMessage describes a zero-choice participation receipt email sent after casting.
+type VoteConfirmationMessage struct {
+	To            string
+	OrgName       string
+	ElectionTitle string
+	ReferenceCode string
+	CastAtUTC     string
+}
+
 // Sender sends transactional verification emails.
 type Sender interface {
 	SendOTP(ctx context.Context, msg OTPMessage) error
+}
+
+// ConfirmationEmailSender is optionally implemented by mailers supporting post-vote receipt emails.
+type ConfirmationEmailSender interface {
+	SendVoteConfirmation(ctx context.Context, msg VoteConfirmationMessage) error
+}
+
+// FormatConfirmationCode turns a full SHA-256 hex receipt into a short human-readable code (XXXX-XXXX-XXXX).
+func FormatConfirmationCode(receiptHash string) string {
+	clean := strings.ToUpper(strings.TrimSpace(receiptHash))
+	clean = strings.ReplaceAll(clean, "-", "")
+	if len(clean) >= 12 {
+		return clean[:4] + "-" + clean[4:8] + "-" + clean[8:12]
+	}
+	if clean == "" {
+		return "RECORDED"
+	}
+	return clean
+}
+
+// RenderVoteConfirmationContent builds a privacy-safe confirmation email with ZERO ballot choices.
+func RenderVoteConfirmationContent(msg VoteConfirmationMessage) (subject, textBody, htmlBody string) {
+	org := strings.TrimSpace(msg.OrgName)
+	if org == "" {
+		org = "Chaguzi"
+	}
+	election := strings.TrimSpace(msg.ElectionTitle)
+	if election == "" {
+		election = "Election"
+	}
+	ref := strings.TrimSpace(msg.ReferenceCode)
+	if ref == "" {
+		ref = "RECORDED"
+	}
+	castAt := strings.TrimSpace(msg.CastAtUTC)
+	if castAt == "" {
+		castAt = "just now"
+	}
+
+	safeOrg := html.EscapeString(org)
+	safeElection := html.EscapeString(election)
+	safeRef := html.EscapeString(ref)
+	safeCastAt := html.EscapeString(castAt)
+
+	subject = fmt.Sprintf("%s: Vote Confirmed — %s", org, election)
+	textBody = fmt.Sprintf(
+		"%s\n\nYour ballot for %s has been securely recorded (%s).\nConfirmation code: %s\n\nTo protect your privacy, your candidate selections are never included in this confirmation.",
+		org, election, castAt, ref,
+	)
+	htmlBody = fmt.Sprintf(
+		`<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #d1e7dd;border-radius:10px;background:#ffffff;color:#0b3d2c;">`+
+			`<p style="margin:0 0 6px;font-size:12px;color:#059669;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;">%s</p>`+
+			`<h2 style="margin:0 0 10px;font-size:18px;font-weight:700;">Your Vote Is Recorded</h2>`+
+			`<p style="margin:0 0 16px;font-size:14px;color:#3f5c50;line-height:1.5;">Your anonymous ballot for <strong>%s</strong> was safely sealed on %s.</p>`+
+			`<div style="background:#f2f7f4;border:1px solid #b7d7c8;border-radius:8px;padding:14px;text-align:center;font-size:20px;font-weight:700;letter-spacing:0.08em;color:#0b3d2c;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">%s</div>`+
+			`<p style="margin:16px 0 0;font-size:12px;color:#64748b;line-height:1.5;">Keep this confirmation code for your records. To protect your privacy, candidate choices are never stored or sent in this message.</p>`+
+			`</div>`,
+		safeOrg, safeElection, safeCastAt, safeRef,
+	)
+	return subject, textBody, htmlBody
 }
 
 // ValidateEmail verifies an email address has no CR/LF header injection characters and parses cleanly.

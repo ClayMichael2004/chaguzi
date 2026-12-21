@@ -81,6 +81,6 @@ func resizeToFit(src image.Image, maxDim int) image.Image {
 		nw = max(1, (w*maxDim)/h)
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Over, nil)
+	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
 	return dst
 }

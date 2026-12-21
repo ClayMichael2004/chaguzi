@@ -22,7 +22,7 @@ templ AdminCandidatesPage(
 
 		if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
 			<div class="grid-12">
-				<div class="card-panel col-span-5">
+				<div class="card-panel card-panel-tinted col-span-5">
 					<div class="panel-header panel-header-tight">
 						<div>
 							<h3 class="panel-title">Add Candidate</h3>
@@ -201,7 +201,7 @@ templ candidateTableCard(org domain.Tenant, adminUser domain.OrgUser, el domain.
 
 func candidateCardClass(colClass string) string {
 	if colClass != "" {
-		return "card-panel " + colClass
+		return "card-panel card-panel-accent-top " + colClass
 	}
-	return "card-panel"
+	return "card-panel card-panel-accent-top"
 }

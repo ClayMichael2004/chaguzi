@@ -195,6 +195,7 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/verify-otp", withTenant(http.HandlerFunc(voter.VerifyOTP)))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/ballot", withVoter(voter.BallotBooth))
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/issue-tokens", withVoter(voter.IssueTokens))
+	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/confirm-participation", withVoter(voter.ConfirmParticipation))
 	castLimitMW := middleware.IPRateLimit(limiter, "ballot_cast_ip", voterIPLimit, 5*time.Minute, cfg.TrustProxyHeaders, cfg.OTPPepper, true)
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/cast", castLimitMW(middleware.AnonymousCastGuard(withTenant(http.HandlerFunc(voter.CastBallot)))))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/receipt", withTenant(http.HandlerFunc(voter.Receipt)))

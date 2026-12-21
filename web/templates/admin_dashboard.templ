@@ -107,7 +107,7 @@ templ AdminDashboardPage(
 
 			<!-- Lifecycle Command Center & Settings (7/5 Split) -->
 			<div class="grid-12">
-				<div class="card-panel col-span-7">
+				<div class="card-panel card-panel-accent-top col-span-7">
 					<div class="panel-header">
 						<div>
 							<h3 class="panel-title">{ active.Election.Title }</h3>
@@ -248,18 +248,9 @@ templ AdminDashboardPage(
 							}
 						}
 					</div>
-					if active.Election.VoterRollHash != "" {
-						<div class="hash-block">
-							<span class="field-kicker">Voter List Verification Code</span>
-							<div class="copy-box">
-								<div class="mono-hash">{ active.Election.VoterRollHash }</div>
-								<button type="button" class="btn-copy" data-copy-text={ active.Election.VoterRollHash }>Copy</button>
-							</div>
-						</div>
-					}
 				</div>
 
-				<div class="card-panel col-span-5">
+				<div class="card-panel card-panel-tinted col-span-5">
 					<div class="panel-header">
 						<div>
 							<h3 class="panel-title">Election & Privacy Settings</h3>
@@ -510,7 +501,7 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 			</div>
 		</div>
 		<div class="grid-12">
-			<div class="card-panel col-span-4">
+			<div class="card-panel card-panel-tinted col-span-4">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Invite Team Member</h3>
@@ -550,7 +541,7 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 					</div>
 				</form>
 			</div>
-			<div class="card-panel col-span-8">
+			<div class="card-panel card-panel-accent-top col-span-8">
 				<div class="panel-header panel-header-tight">
 					<div>
 						<h3 class="panel-title">Current Members</h3>

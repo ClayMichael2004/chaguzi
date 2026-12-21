@@ -20,9 +20,22 @@ type SMSMessage struct {
 	ExpiresIn string
 }
 
+// SMSConfirmationMessage describes a privacy-safe post-vote confirmation SMS (zero ballot choices).
+type SMSConfirmationMessage struct {
+	To            string
+	OrgName       string
+	ElectionTitle string
+	ReferenceCode string
+}
+
 // SMSSender delivers one-time verification codes over SMS.
 type SMSSender interface {
 	SendOTPSMS(ctx context.Context, msg SMSMessage) error
+}
+
+// ConfirmationSMSSender is optionally implemented by SMS senders supporting post-vote confirmations.
+type ConfirmationSMSSender interface {
+	SendVoteConfirmationSMS(ctx context.Context, msg SMSConfirmationMessage) error
 }
 
 // NormalizePhone validates and normalizes Kenyan local numbers (07/01) and E.164 numbers to +digits.
@@ -66,10 +79,11 @@ func MaskPhone(phone string) string {
 
 // ConsoleSMSSender logs SMS OTP events locally and captures messages for tests.
 type ConsoleSMSSender struct {
-	mu        sync.Mutex
-	Sent      []SMSMessage
-	PrintCode bool
-	LogFunc   func(format string, args ...any)
+	mu            sync.Mutex
+	Sent          []SMSMessage
+	Confirmations []SMSConfirmationMessage
+	PrintCode     bool
+	LogFunc       func(format string, args ...any)
 }
 
 func NewConsoleSMSSender() *ConsoleSMSSender {
@@ -95,6 +109,21 @@ func (c *ConsoleSMSSender) SendOTPSMS(_ context.Context, msg SMSMessage) error {
 		} else {
 			c.LogFunc("[sms:console] OTP dispatched to %s (%s)", MaskPhone(to), msg.Purpose)
 		}
+	}
+	return nil
+}
+
+func (c *ConsoleSMSSender) SendVoteConfirmationSMS(_ context.Context, msg SMSConfirmationMessage) error {
+	to, err := NormalizePhone(msg.To)
+	if err != nil {
+		return fmt.Errorf("validate phone: %w", err)
+	}
+	msg.To = to
+	c.mu.Lock()
+	c.Confirmations = append(c.Confirmations, msg)
+	c.mu.Unlock()
+	if c.LogFunc != nil {
+		c.LogFunc("[sms:console] vote confirmation dispatched to %s (%s, ref %s)", MaskPhone(to), msg.ElectionTitle, msg.ReferenceCode)
 	}
 	return nil
 }
@@ -148,6 +177,36 @@ func (s *BrevoSMSSender) SendOTPSMS(ctx context.Context, msg SMSMessage) error {
 		org = "Chaguzi"
 	}
 	content := fmt.Sprintf("%s: Your voting verification code is %s. Expires in %s.", org, msg.Code, expires)
+
+	payload := map[string]any{
+		"sender":    s.sender,
+		"recipient": strings.TrimPrefix(to, "+"),
+		"content":   content,
+		"type":      "transactional",
+	}
+	return httpPostJSON(ctx, s.client, "brevo sms", s.endpoint, map[string]string{
+		"api-key": s.apiKey,
+	}, payload, s.retryDelay)
+}
+
+func (s *BrevoSMSSender) SendVoteConfirmationSMS(ctx context.Context, msg SMSConfirmationMessage) error {
+	to, err := NormalizePhone(msg.To)
+	if err != nil {
+		return fmt.Errorf("validate phone: %w", err)
+	}
+	org := strings.TrimSpace(msg.OrgName)
+	if org == "" {
+		org = "Chaguzi"
+	}
+	election := strings.TrimSpace(msg.ElectionTitle)
+	if election == "" {
+		election = "election"
+	}
+	ref := strings.TrimSpace(msg.ReferenceCode)
+	if ref == "" {
+		ref = "RECORDED"
+	}
+	content := fmt.Sprintf("%s: Your anonymous vote in %s has been recorded. Ref: %s.", org, election, ref)
 
 	payload := map[string]any{
 		"sender":    s.sender,

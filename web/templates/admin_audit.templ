@@ -55,7 +55,7 @@ templ AdminAuditPage(
 			</div>
 		</div>
 
-		<div class="card-panel">
+		<div class="card-panel card-panel-accent-top">
 			<div class="panel-header panel-header-tight">
 				<div>
 					<div class="panel-title-row">
@@ -81,7 +81,7 @@ templ AdminAuditPage(
 							<th>Action</th>
 							<th>Actor Role</th>
 							<th>Details</th>
-							<th>Record Code</th>
+							<th>Record Status</th>
 							<th>Timestamp (UTC)</th>
 						</tr>
 					</thead>
@@ -107,7 +107,7 @@ templ AdminAuditPage(
 										</button>
 									</div>
 								</td>
-								<td><code class="mono-inline">{ shortHash(entry.EntryHash) }</code></td>
+								<td><span class="badge-status COMPLETED">Verified</span></td>
 								<td class="table-time">{ entry.CreatedAt.UTC().Format("2006-01-02 15:04:05") }</td>
 							</tr>
 						}

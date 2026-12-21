@@ -243,3 +243,77 @@ func TestMailerRetryOnTransientFailure(t *testing.T) {
 		t.Fatalf("expected 2 attempts on 429, got %d", rateAttempts)
 	}
 }
+
+func TestVoteConfirmationFormattingAndSenders(t *testing.T) {
+	code := FormatConfirmationCode("a1b2c3d4e5f67890abcdef")
+	if code != "A1B2-C3D4-E5F6" {
+		t.Fatalf("FormatConfirmationCode unexpected value: %q", code)
+	}
+	if got := FormatConfirmationCode(""); got != "RECORDED" {
+		t.Fatalf("expected empty hash to yield RECORDED, got %q", got)
+	}
+
+	subj, textBody, htmlBody := RenderVoteConfirmationContent(VoteConfirmationMessage{
+		To:            "voter@school.ac.ke",
+		OrgName:       `<script>x</script> Uni`,
+		ElectionTitle: "Guild 2026",
+		ReferenceCode: code,
+		CastAtUTC:     "2026-12-21 15:00 UTC",
+	})
+	if !strings.Contains(subj, "Guild 2026") || !strings.Contains(textBody, code) {
+		t.Fatalf("unexpected confirmation text/subject: subj=%q text=%q", subj, textBody)
+	}
+	if strings.Contains(htmlBody, "<script>") || !strings.Contains(htmlBody, "&lt;script&gt;") {
+		t.Fatal("expected confirmation HTML body to escape org name")
+	}
+
+	ce := NewConsoleSender()
+	if err := ce.SendVoteConfirmation(context.Background(), VoteConfirmationMessage{
+		To: "voter@school.ac.ke", OrgName: "Kabarak", ElectionTitle: "Guild 2026", ReferenceCode: code,
+	}); err != nil {
+		t.Fatalf("ConsoleSender.SendVoteConfirmation failed: %v", err)
+	}
+	if len(ce.Confirmations) != 1 || ce.Confirmations[0].ReferenceCode != code {
+		t.Fatalf("expected captured confirmation email, got %+v", ce.Confirmations)
+	}
+
+	csms := NewConsoleSMSSender()
+	if err := csms.SendVoteConfirmationSMS(context.Background(), SMSConfirmationMessage{
+		To: "0712345678", OrgName: "Kabarak", ElectionTitle: "Guild 2026", ReferenceCode: code,
+	}); err != nil {
+		t.Fatalf("ConsoleSMSSender.SendVoteConfirmationSMS failed: %v", err)
+	}
+	if len(csms.Confirmations) != 1 || csms.Confirmations[0].To != "+254712345678" {
+		t.Fatalf("expected captured confirmation SMS, got %+v", csms.Confirmations)
+	}
+
+	var gotBrevoBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &gotBrevoBody)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	bs := NewBrevoSender("k", "from@chaguzi.app", "Chaguzi")
+	bs.endpoint = srv.URL
+	if err := bs.SendVoteConfirmation(context.Background(), VoteConfirmationMessage{
+		To: "voter@school.ac.ke", OrgName: "Kabarak", ElectionTitle: "Guild 2026", ReferenceCode: code,
+	}); err != nil {
+		t.Fatalf("BrevoSender.SendVoteConfirmation failed: %v", err)
+	}
+	if txt, _ := gotBrevoBody["textContent"].(string); !strings.Contains(txt, code) {
+		t.Fatalf("expected Brevo confirmation email to include code, got %q", txt)
+	}
+
+	bsms := NewBrevoSMSSender("k", "Chaguzi")
+	bsms.endpoint = srv.URL
+	if err := bsms.SendVoteConfirmationSMS(context.Background(), SMSConfirmationMessage{
+		To: "0712345678", OrgName: "Kabarak", ElectionTitle: "Guild 2026", ReferenceCode: code,
+	}); err != nil {
+		t.Fatalf("BrevoSMSSender.SendVoteConfirmationSMS failed: %v", err)
+	}
+	if content, _ := gotBrevoBody["content"].(string); !strings.Contains(content, code) {
+		t.Fatalf("expected Brevo confirmation SMS to include code, got %q", content)
+	}
+}

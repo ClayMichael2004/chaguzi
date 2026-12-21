@@ -64,7 +64,7 @@ func AdminVotersPage(
 				return templ_7745c5c3_Err
 			}
 			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"grid-12\"><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Import Voter Roll CSV</h3><p class=\"panel-subtitle\">Upload a spreadsheet list of approved voters with optional group labels.</p></div></div><form action=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"grid-12\"><div class=\"card-panel card-panel-accent-top col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Import Voter Roll CSV</h3><p class=\"panel-subtitle\">Upload a spreadsheet list of approved voters with optional group labels.</p></div></div><form action=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -85,7 +85,7 @@ func AdminVotersPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"form-group\"><label for=\"voter_csv\">CSV File</label> <input type=\"file\" id=\"voter_csv\" name=\"csv_file\" accept=\".csv,text/csv\" class=\"form-control\" data-csv-preview=\"voterCsvPreview\" required><p class=\"form-hint\">Columns: <code>email, full_name, tags</code>. Example: <code>jane@school.ac.ke, Jane Doe, \"faculty:computing\"</code></p><div id=\"voterCsvPreview\" class=\"upload-preview-box hidden\" aria-live=\"polite\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary\">Upload CSV</button></div></form></div><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Add Single Voter</h3><p class=\"panel-subtitle\">Add or update one voter on the draft eligibility roll.</p></div></div><form action=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"form-group\"><label for=\"voter_csv\">CSV File</label> <input type=\"file\" id=\"voter_csv\" name=\"csv_file\" accept=\".csv,text/csv\" class=\"form-control\" data-csv-preview=\"voterCsvPreview\" required><p class=\"form-hint\">Columns: <code>email, full_name, tags</code>. Example: <code>jane@school.ac.ke, Jane Doe, \"faculty:computing\"</code></p><div id=\"voterCsvPreview\" class=\"upload-preview-box hidden\" aria-live=\"polite\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary\">Upload CSV</button></div></form></div><div class=\"card-panel card-panel-tinted col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Add Single Voter</h3><p class=\"panel-subtitle\">Add or update one voter on the draft eligibility roll.</p></div></div><form action=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -106,12 +106,12 @@ func AdminVotersPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<div class=\"form-group\"><label for=\"voter_email\">Institutional Email</label> <input type=\"email\" id=\"voter_email\" name=\"email\" placeholder=\"voter@school.ac.ke\" class=\"form-control\" required></div><div class=\"form-row-2\"><div class=\"form-group\"><label for=\"voter_name\">Full Name</label> <input type=\"text\" id=\"voter_name\" name=\"full_name\" placeholder=\"Exact full name for voter verification\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"voter_tags\">Tags (optional)</label> <input type=\"text\" id=\"voter_tags\" name=\"tags\" placeholder=\"e.g. group:pwd\" class=\"form-control\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary btn-secondary\">Add Voter</button></div></form></div></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<div class=\"form-group\"><label for=\"voter_email\">Institutional Email</label> <input type=\"email\" id=\"voter_email\" name=\"email\" placeholder=\"voter@school.ac.ke\" class=\"form-control\" required></div><div class=\"form-row-2\"><div class=\"form-group\"><label for=\"voter_name\">Full Name</label> <input type=\"text\" id=\"voter_name\" name=\"full_name\" placeholder=\"Exact full name for voter verification\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"voter_tags\">Tags (optional)</label> <input type=\"text\" id=\"voter_tags\" name=\"tags\" placeholder=\"e.g. group:pwd\" class=\"form-control\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary btn-accent\">Add Voter</button></div></form></div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " <div class=\"card-panel\"><div class=\"panel-header\"><div><div class=\"panel-title-row\"><h3 class=\"panel-title\">Eligible Voter Roll</h3><span class=\"count-pill\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " <div class=\"card-panel card-panel-accent-top\"><div class=\"panel-header\"><div><div class=\"panel-title-row\"><h3 class=\"panel-title\">Eligible Voter Roll</h3><span class=\"count-pill\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -300,31 +300,36 @@ func AdminVotersPage(
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
+				} else if el.Status == domain.StatusClosed || el.Status == domain.StatusCertified || el.Status == domain.StatusArchived {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<span class=\"badge-status FAILED\">Absent (Did Not Vote)</span>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<span class=\"badge-status SANDBOX\">Not Yet</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<span class=\"badge-status SANDBOX\">Not Yet</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</td>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<td><form action=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<td><form action=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var12 templ.SafeURL
 					templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters/" + v.ID.String() + "/delete"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 171, Col: 131}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 173, Col: 131}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "\" method=\"POST\" data-confirm-title=\"Remove Voter\" data-confirm-message=\"Remove this voter from the draft roll?\" data-confirm-tone=\"danger\" data-confirm-label=\"Remove Voter\" data-loading-text=\"Removing...\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "\" method=\"POST\" data-confirm-title=\"Remove Voter\" data-confirm-message=\"Remove this voter from the draft roll?\" data-confirm-tone=\"danger\" data-confirm-label=\"Remove Voter\" data-loading-text=\"Removing...\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -332,54 +337,54 @@ func AdminVotersPage(
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<button type=\"submit\" class=\"btn-sm-danger\">Remove</button></form></td>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<button type=\"submit\" class=\"btn-sm-danger\">Remove</button></form></td>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "</tr>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</tr>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
 			if len(voters) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<tr><td colspan=\"5\" class=\"table-empty\">No voters imported yet.</td></tr>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<tr><td colspan=\"5\" class=\"table-empty\">No voters imported yet.</td></tr>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<tr data-filter-empty=\"1\" class=\"hidden\"><td colspan=\"5\" class=\"table-empty\">No voters match your search.</td></tr>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<tr data-filter-empty=\"1\" class=\"hidden\"><td colspan=\"5\" class=\"table-empty\">No voters match your search.</td></tr>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "</tbody></table></div></div><div class=\"step-footer-nav\"><a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</tbody></table></div></div><div class=\"step-footer-nav\"><a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var13 templ.SafeURL
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 201, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 203, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\" class=\"cat-pill\">Back: Candidates</a> <a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\" class=\"cat-pill\">Back: Candidates</a> <a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var14 templ.SafeURL
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 202, Col: 82}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 204, Col: 82}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\" class=\"btn-primary btn-accent btn-inline\">Finish & Return to Overview</a></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "\" class=\"btn-primary btn-accent btn-inline\">Finish & Return to Overview</a></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

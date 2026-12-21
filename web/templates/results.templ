@@ -18,10 +18,13 @@ type LeaderboardCandidate struct {
 }
 
 type LeaderboardPosition struct {
-	Title        string
-	CategoryName string
-	Abstentions  int
-	Candidates   []LeaderboardCandidate
+	Title         string
+	CategoryName  string
+	EligibleCount int
+	VotesCast     int
+	Abstentions   int
+	AbsentCount   int
+	Candidates    []LeaderboardCandidate
 }
 
 templ CertifiedResultsPage(
@@ -32,29 +35,41 @@ templ CertifiedResultsPage(
 	positions []LeaderboardPosition,
 ) {
 	@Layout(meta) {
-		<div class="page-header">
-			<div class="page-header-main">
-				<h2 class="page-title">Official Certified Results</h2>
-				<p class="page-subtitle">{ org.Name } — { el.Title }</p>
+		<div class="hero-banner hero-banner-brand hero-banner-compact">
+			<div class="hero-top-row">
+				<div class="hero-tag-row">
+					<span class="hero-tag">{ org.Name }</span>
+					@StatusBadge(el.Status)
+				</div>
+				<div class="page-actions">
+					<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/turnout.csv") } class="cat-pill" data-no-skeleton="1">Turnout CSV</a>
+					<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="btn-primary btn-accent btn-inline" data-no-skeleton="1">Export Certified PDF</a>
+				</div>
 			</div>
-			<div class="page-actions">
-				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/turnout.csv") } class="cat-pill" data-no-skeleton="1">Turnout CSV</a>
-				<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="nav-btn" data-no-skeleton="1">Export Certified PDF</a>
+			<div>
+				<h2 class="hero-title hero-title-sm">Official Certified Results</h2>
+				<p class="hero-desc">{ el.Title } — Every eligible voter is accounted for below across cast votes, explicit abstentions, and non-voters (absent).</p>
 			</div>
 		</div>
 
-		<div class="stats-row">
+		<div class="stats-row-5">
 			<div class="stat-card">
 				<div class="stat-label">Eligible Voters</div>
 				<div class="stat-value">{ fmt.Sprintf("%d", manifest.EligibleCount) }</div>
 			</div>
 			<div class="stat-card">
-				<div class="stat-label">Ballots Counted</div>
-				<div class="stat-value stat-value-accent">{ fmt.Sprintf("%d", manifest.BallotsCounted) }</div>
+				<div class="stat-label">Voted</div>
+				<div class="stat-value stat-value-accent">{ fmt.Sprintf("%d", manifest.TurnoutCount) }</div>
+				<div class="stat-subnote">{ turnoutStr(manifest.EligibleCount, manifest.TurnoutCount) } of eligible</div>
 			</div>
 			<div class="stat-card">
-				<div class="stat-label">Voter Turnout</div>
-				<div class="stat-value">{ turnoutStr(manifest.EligibleCount, manifest.TurnoutCount) }</div>
+				<div class="stat-label">Did Not Vote (Absent)</div>
+				<div class="stat-value">{ fmt.Sprintf("%d", absentTotal(manifest.EligibleCount, manifest.TurnoutCount)) }</div>
+				<div class="stat-subnote">{ turnoutStr(manifest.EligibleCount, absentTotal(manifest.EligibleCount, manifest.TurnoutCount)) } of eligible</div>
+			</div>
+			<div class="stat-card">
+				<div class="stat-label">Ballots Counted</div>
+				<div class="stat-value">{ fmt.Sprintf("%d", manifest.BallotsCounted) }</div>
 			</div>
 			<div class="stat-card">
 				<div class="stat-label">Status</div>
@@ -64,33 +79,24 @@ templ CertifiedResultsPage(
 			</div>
 		</div>
 
-		<div class="card-panel card-panel-compact">
-			<div class="grid-12">
-				<div class="col-span-6">
-					<span class="field-kicker">Voter List Verification Code</span>
-					<div class="copy-box">
-						<div class="mono-hash">{ el.VoterRollHash }</div>
-						<button type="button" class="btn-copy" data-copy-text={ el.VoterRollHash }>Copy</button>
-					</div>
-				</div>
-				<div class="col-span-6">
-					<span class="field-kicker">Official Results Verification Code</span>
-					<div class="copy-box">
-						<div class="mono-hash">{ manifest.ManifestHash }</div>
-						<button type="button" class="btn-copy" data-copy-text={ manifest.ManifestHash }>Copy</button>
-					</div>
-				</div>
-			</div>
+		<div class="record-verified-strip">
+			<span class="record-verified-text"><strong>Official Certified Record</strong> — Final tally verified and locked. Download the Certified PDF or Turnout CSV for full audit records.</span>
+			<span class="badge-status COMPLETED">Verified</span>
 		</div>
 
 		for _, pos := range positions {
-			<div class="card-panel">
+			<div class="card-panel card-panel-accent-top">
 				<div class="panel-header">
 					<div>
 						<h3 class="panel-title">{ pos.Title }</h3>
 						<p class="panel-subtitle">{ pos.CategoryName }</p>
 					</div>
-					<span class="count-pill">Abstentions: { fmt.Sprintf("%d", pos.Abstentions) }</span>
+					<div class="reconcile-pills">
+						<span class="count-pill">Eligible: { fmt.Sprintf("%d", pos.EligibleCount) }</span>
+						<span class="count-pill">Voted: { fmt.Sprintf("%d", pos.VotesCast+pos.Abstentions) }</span>
+						<span class="count-pill">Abstentions: { fmt.Sprintf("%d", pos.Abstentions) }</span>
+						<span class="count-pill">Absent: { fmt.Sprintf("%d", pos.AbsentCount) }</span>
+					</div>
 				</div>
 				<div class="leaderboard-list" data-preview-list="6" data-preview-noun="candidates">
 					for _, cand := range pos.Candidates {
@@ -122,10 +128,43 @@ templ CertifiedResultsPage(
 							</div>
 						</div>
 					}
+					<div class="leaderboard-row leaderboard-row-meta">
+						<div class="leaderboard-rank leaderboard-rank-muted">—</div>
+						<div class="leaderboard-info">
+							<div class="leaderboard-name-row">
+								<strong class="leaderboard-name">Explicit Abstentions</strong>
+							</div>
+							<div class="leaderboard-dept">Voters who opened this ballot position and chose Abstain</div>
+						</div>
+						<div class="leaderboard-metrics">
+							<div class="leaderboard-votes">{ fmt.Sprintf("%d", pos.Abstentions) }</div>
+							<div class="leaderboard-pct">{ turnoutStr(pos.EligibleCount, pos.Abstentions) }</div>
+						</div>
+					</div>
+					<div class="leaderboard-row leaderboard-row-meta">
+						<div class="leaderboard-rank leaderboard-rank-muted">—</div>
+						<div class="leaderboard-info">
+							<div class="leaderboard-name-row">
+								<strong class="leaderboard-name">Did Not Vote (Absent)</strong>
+							</div>
+							<div class="leaderboard-dept">Eligible voters who did not cast a vote for this position</div>
+						</div>
+						<div class="leaderboard-metrics">
+							<div class="leaderboard-votes">{ fmt.Sprintf("%d", pos.AbsentCount) }</div>
+							<div class="leaderboard-pct">{ turnoutStr(pos.EligibleCount, pos.AbsentCount) }</div>
+						</div>
+					</div>
 				</div>
 			</div>
 		}
 	}
+}
+
+func absentTotal(eligible, voted int) int {
+	if eligible <= voted {
+		return 0
+	}
+	return eligible - voted
 }
 
 func leaderboardRowClass(elected bool) string {

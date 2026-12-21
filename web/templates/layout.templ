@@ -91,8 +91,8 @@ templ Layout(meta PageMeta) {
 		</head>
 		<body class={ bodyClass(meta.Sidebar != nil) }>
 			<div id="pageProgressBar" class="page-progress-bar" aria-hidden="true"></div>
-			<div id="navSkeletonOverlay" class="nav-skeleton-overlay" aria-hidden="true">
-				<div class="nav-skeleton-inner">
+			<div id="navSkeletonOverlay" class="nav-skeleton-overlay" aria-hidden="true" data-skeleton-active="dashboard">
+				<div class="nav-skeleton-inner" data-skeleton-variant="dashboard">
 					<div class="skeleton skeleton-title"></div>
 					<div class="skeleton skeleton-subtitle"></div>
 					<div class="nav-skeleton-grid">
@@ -101,7 +101,90 @@ templ Layout(meta PageMeta) {
 						<div class="skeleton skeleton-card"></div>
 						<div class="skeleton skeleton-card"></div>
 					</div>
+					<div class="nav-skeleton-split">
+						<div class="skeleton skeleton-panel"></div>
+						<div class="skeleton skeleton-panel skeleton-panel-sm"></div>
+					</div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="builder">
+					<div class="skeleton skeleton-title"></div>
+					<div class="nav-skeleton-stepper">
+						<div class="skeleton skeleton-step"></div>
+						<div class="skeleton skeleton-step"></div>
+						<div class="skeleton skeleton-step"></div>
+					</div>
+					<div class="nav-skeleton-two-col">
+						<div class="skeleton skeleton-panel-lg"></div>
+						<div class="skeleton skeleton-panel-lg"></div>
+					</div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="candidates">
+					<div class="skeleton skeleton-title"></div>
+					<div class="nav-skeleton-stepper">
+						<div class="skeleton skeleton-step"></div>
+						<div class="skeleton skeleton-step"></div>
+						<div class="skeleton skeleton-step"></div>
+					</div>
+					<div class="nav-skeleton-split-rev">
+						<div class="skeleton skeleton-panel-lg"></div>
+						<div class="skeleton skeleton-table"></div>
+					</div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="voters">
+					<div class="skeleton skeleton-title"></div>
+					<div class="nav-skeleton-stepper">
+						<div class="skeleton skeleton-step"></div>
+						<div class="skeleton skeleton-step"></div>
+						<div class="skeleton skeleton-step"></div>
+					</div>
+					<div class="nav-skeleton-two-col">
+						<div class="skeleton skeleton-card-lg"></div>
+						<div class="skeleton skeleton-card-lg"></div>
+					</div>
+					<div class="skeleton skeleton-table"></div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="audit">
+					<div class="skeleton skeleton-title"></div>
+					<div class="nav-skeleton-two-col">
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+					</div>
+					<div class="skeleton skeleton-table-tall"></div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="team">
+					<div class="skeleton skeleton-title"></div>
+					<div class="nav-skeleton-split-rev">
+						<div class="skeleton skeleton-panel-lg"></div>
+						<div class="skeleton skeleton-table"></div>
+					</div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="ballot">
+					<div class="skeleton skeleton-hero-sm"></div>
+					<div class="skeleton skeleton-title"></div>
+					<div class="nav-skeleton-card-grid">
+						<div class="skeleton skeleton-profile-card"></div>
+						<div class="skeleton skeleton-profile-card"></div>
+						<div class="skeleton skeleton-profile-card"></div>
+					</div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="results">
+					<div class="skeleton skeleton-hero-sm"></div>
+					<div class="nav-skeleton-grid-5">
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+					</div>
 					<div class="skeleton skeleton-panel"></div>
+					<div class="skeleton skeleton-panel"></div>
+				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="portal">
+					<div class="skeleton skeleton-hero"></div>
+					<div class="nav-skeleton-split">
+						<div class="skeleton skeleton-panel-lg"></div>
+						<div class="skeleton skeleton-panel-lg"></div>
+					</div>
 				</div>
 			</div>
 			if meta.Sidebar != nil {
@@ -404,6 +487,19 @@ templ Layout(meta PageMeta) {
 					<div class="modal-footer">
 						<button type="button" class="btn-primary btn-secondary" data-modal-close="1">Cancel</button>
 						<button type="button" class="btn-primary btn-danger" id="confirmModalExecute">Confirm</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="modal-overlay" id="actionProgressModal" role="alertdialog" aria-modal="true" aria-labelledby="actionProgressTitle" data-modal-locked="1">
+				<div class="modal-card modal-card-sm action-progress-card">
+					<div class="modal-body action-progress-body">
+						<div class="action-progress-spinner" aria-hidden="true"></div>
+						<div class="action-progress-text">
+							<h3 class="modal-title" id="actionProgressTitle">Processing Request</h3>
+							<p class="modal-message" id="actionProgressMessage">Please wait while we finish your request...</p>
+							<p class="action-progress-hint hidden" id="actionProgressHint">This is taking a little longer than usual — please keep this page open.</p>
+						</div>
 					</div>
 				</div>
 			</div>

@@ -9,10 +9,11 @@ import (
 
 // ConsoleSender records masked send logs for local development and exposes sent messages to unit tests.
 type ConsoleSender struct {
-	mu        sync.Mutex
-	Sent      []OTPMessage
-	PrintCode bool
-	LogFunc   func(format string, args ...any)
+	mu            sync.Mutex
+	Sent          []OTPMessage
+	Confirmations []VoteConfirmationMessage
+	PrintCode     bool
+	LogFunc       func(format string, args ...any)
 }
 
 func NewConsoleSender() *ConsoleSender {
@@ -37,6 +38,21 @@ func (c *ConsoleSender) SendOTP(_ context.Context, msg OTPMessage) error {
 		} else {
 			c.LogFunc("[mailer:console] OTP dispatched to %s (%s)", MaskEmail(to), msg.Purpose)
 		}
+	}
+	return nil
+}
+
+func (c *ConsoleSender) SendVoteConfirmation(_ context.Context, msg VoteConfirmationMessage) error {
+	to, err := ValidateEmail(msg.To)
+	if err != nil {
+		return fmt.Errorf("validate recipient: %w", err)
+	}
+	msg.To = to
+	c.mu.Lock()
+	c.Confirmations = append(c.Confirmations, msg)
+	c.mu.Unlock()
+	if c.LogFunc != nil {
+		c.LogFunc("[mailer:console] vote confirmation dispatched to %s (%s, ref %s)", MaskEmail(to), msg.ElectionTitle, msg.ReferenceCode)
 	}
 	return nil
 }

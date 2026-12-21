@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
+	"github.com/ClayMichael2004/chaguzi/internal/mailer"
 	"github.com/ClayMichael2004/chaguzi/internal/service"
 	"github.com/ClayMichael2004/chaguzi/internal/storage"
 	"github.com/ClayMichael2004/chaguzi/web"
@@ -23,7 +24,7 @@ templ VoterBallotPage(
 			data-election-id={ ballot.Election.ID.String() }
 			data-election-pub={ ballot.ElectionPubB64 }
 		>
-			<div class="hero-banner hero-banner-compact">
+			<div class="hero-banner hero-banner-brand hero-banner-compact">
 				<div class="hero-top-row">
 					<div class="hero-tag-row">
 						<span class="hero-tag">{ org.Name }</span>
@@ -201,7 +202,7 @@ templ VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, rec
 	@Layout(meta) {
 		<div class="auth-stage">
 			<div class="receipt-wrap">
-				<div class="card-panel receipt-card">
+				<div class="card-panel card-panel-accent-top receipt-card">
 					<div class="receipt-icon" aria-hidden="true">
 						<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
 							<path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -215,11 +216,15 @@ templ VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, rec
 						Your vote for <strong>{ el.Title }</strong> has been verified and safely recorded in the private ballot box. Candidate choices are not printed on this receipt to protect your privacy.
 					</p>
 					<div class="receipt-hash-box">
-						<span class="field-kicker">Vote Confirmation Code</span>
-						<div class="copy-box">
-							<div class="mono-hash">{ receiptHash }</div>
-							<button type="button" class="btn-copy" data-copy-text={ receiptHash }>Copy Hash</button>
-						</div>
+						<span class="field-kicker">Confirmation Code</span>
+						<div class="receipt-code-display">{ mailer.FormatConfirmationCode(receiptHash) }</div>
+						<details class="tech-details">
+							<summary>Technical verification record (for auditors)</summary>
+							<div class="copy-box">
+								<div class="mono-hash">{ receiptHash }</div>
+								<button type="button" class="btn-copy" data-copy-text={ receiptHash }>Copy</button>
+							</div>
+						</details>
 					</div>
 					<div class="receipt-actions">
 						<button type="button" class="btn-primary btn-secondary" data-print-page="1">Print / Save Receipt</button>
