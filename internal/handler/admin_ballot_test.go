@@ -266,6 +266,46 @@ func TestAdminBallotRBACDraftLockAndMediaSanitization(t *testing.T) {
 	if len(voterRepo.rows) != 1 || voterRepo.rows[0].Email != "alice@kabarak.ac.ke" {
 		t.Fatalf("expected CSV voter import to record alice, got %+v", voterRepo.rows)
 	}
+	if loc := csvRec.Header().Get("Location"); !strings.HasSuffix(loc, "/voters") {
+		t.Fatalf("expected CSV voter import redirect to /voters, got %q", loc)
+	}
+
+	// 6. Split GET setup pages (/builder, /candidates, /voters) render 200 OK for Owner & Observer (read-only)
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/builder", wrap(h.BuilderPage))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/candidates", wrap(h.CandidatesPage))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/voters", wrap(h.VotersPage))
+
+	for _, sub := range []struct {
+		path   string
+		marker string
+	}{
+		{"/builder", "Categories & Posts"},
+		{"/candidates", "Registered Candidates"},
+		{"/voters", "Eligible Voter Roll"},
+	} {
+		// Owner on DRAFT election
+		req := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/elections/"+draftID.String()+sub.path, nil)
+		req.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: ownerTok})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), sub.marker) {
+			t.Fatalf("expected owner GET %s 200 containing %q, got %d", sub.path, sub.marker, rec.Code)
+		}
+
+		// Observer on LOCKED election sees read-only view with no Add/Upload form actions
+		obsGet := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin/elections/"+lockedID.String()+sub.path, nil)
+		obsGet.AddCookie(&http.Cookie{Name: middleware.AdminCookieName, Value: obsTok})
+		obsGetRec := httptest.NewRecorder()
+		mux.ServeHTTP(obsGetRec, obsGet)
+		if obsGetRec.Code != http.StatusOK || !strings.Contains(obsGetRec.Body.String(), "read-only") {
+			t.Fatalf("expected observer GET locked %s 200 read-only view, got %d", sub.path, obsGetRec.Code)
+		}
+		for _, forbidden := range []string{"/categories\"", "/candidates\"", "/voters/csv\""} {
+			if strings.Contains(obsGetRec.Body.String(), "action=\"/o/kabarak/admin/elections/"+lockedID.String()+forbidden) {
+				t.Fatalf("RBAC/LOCK FAILURE: locked observer %s leaked mutating form %s", sub.path, forbidden)
+			}
+		}
+	}
 }
 
 type stubTenantDir struct {
