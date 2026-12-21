@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"crypto/subtle"
 	"net/http"
 	"regexp"
 	"strings"
@@ -22,11 +23,14 @@ type OrgCreator interface {
 }
 
 type PublicHandler struct {
-	orgs         OrgCreator
-	audit        AuditAppender
-	cookieSecure bool
-	limiter      *cache.RateLimiter
-	trustProxy   bool
+	orgs             OrgCreator
+	audit            AuditAppender
+	cookieSecure     bool
+	limiter          *cache.RateLimiter
+	trustProxy       bool
+	setupAccessCode  string
+	turnstile        *middleware.TurnstileVerifier
+	turnstileSiteKey string
 }
 
 func NewPublicHandler(orgs OrgCreator, audit AuditAppender, cookieSecure bool) *PublicHandler {
@@ -43,6 +47,24 @@ func (h *PublicHandler) SetRateLimiter(rl *cache.RateLimiter, trustProxy bool) {
 	h.trustProxy = trustProxy
 }
 
+// SetSetupAccessCode gates POST /setup behind a constant-time-verified onboarding code when non-empty.
+func (h *PublicHandler) SetSetupAccessCode(code string) {
+	h.setupAccessCode = strings.TrimSpace(code)
+}
+
+// SetTurnstile enables Cloudflare Turnstile verification on public organization registration.
+func (h *PublicHandler) SetTurnstile(v *middleware.TurnstileVerifier, siteKey string) {
+	h.turnstile = v
+	h.turnstileSiteKey = strings.TrimSpace(siteKey)
+}
+
+func (h *PublicHandler) landingOptions() templates.LandingOptions {
+	return templates.LandingOptions{
+		RequireSetupCode: h.setupAccessCode != "",
+		TurnstileSiteKey: h.turnstileSiteKey,
+	}
+}
+
 func (h *PublicHandler) Landing(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		renderError(w, r, http.StatusNotFound, "Page Not Found", "The page you requested does not exist. Check the address and try again.")
@@ -56,7 +78,7 @@ func (h *PublicHandler) Landing(w http.ResponseWriter, r *http.Request) {
 		FlashMsg:  fMsg,
 		RightNote: "Multi-Tenant Anonymous Voting",
 	}
-	render(w, r, http.StatusOK, templates.LandingPage(meta, ""))
+	render(w, r, http.StatusOK, templates.LandingPage(meta, "", h.landingOptions()))
 }
 
 func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +88,7 @@ func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
 			Subtitle:  "Institutional E-Voting",
 			RightNote: "Multi-Tenant Anonymous Voting",
 		}
-		render(w, r, status, templates.LandingPage(meta, msg))
+		render(w, r, status, templates.LandingPage(meta, msg, h.landingOptions()))
 	}
 
 	if h.limiter != nil {
@@ -82,6 +104,23 @@ func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid form submission", http.StatusBadRequest)
 		return
+	}
+
+	if h.turnstile != nil && h.turnstile.Enabled() {
+		ip := middleware.ResolveClientIP(r, h.trustProxy)
+		okTurnstile, err := h.turnstile.Verify(r.Context(), r.FormValue("cf-turnstile-response"), ip)
+		if err != nil || !okTurnstile {
+			renderErr(http.StatusForbidden, "Bot verification failed. Please complete the challenge and try again.")
+			return
+		}
+	}
+
+	if h.setupAccessCode != "" {
+		provided := strings.TrimSpace(r.FormValue("setup_code"))
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(h.setupAccessCode)) != 1 {
+			renderErr(http.StatusForbidden, "A valid onboarding access code is required to register a new organization.")
+			return
+		}
 	}
 
 	orgName := strings.TrimSpace(r.FormValue("org_name"))

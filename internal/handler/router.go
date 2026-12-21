@@ -66,6 +66,8 @@ func NewRouter(d RouterDeps) http.Handler {
 
 	pub := NewPublicHandler(d.TenantStore, d.AuditStore, cfg.CookieSecure)
 	pub.SetRateLimiter(limiter, cfg.TrustProxyHeaders)
+	pub.SetSetupAccessCode(cfg.SetupAccessCode)
+	pub.SetTurnstile(turnstile, cfg.TurnstileSiteKey)
 	adminAuth := NewAdminAuthHandler(cfg, d.TenantStore, d.AuditStore, d.Cache, d.Mailer, d.Storage)
 	adminDash := NewAdminDashboardHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, d.TenantStore, d.AuditStore, d.Storage)
 	adminBallot := NewAdminBallotHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, electionSvc, d.AuditStore, d.Storage)
