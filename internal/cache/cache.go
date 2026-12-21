@@ -11,12 +11,18 @@ import (
 
 var ErrNotFound = errors.New("cache key not found")
 
-// Store defines key-value and atomic counter operations used for OTPs and rate limits.
+const (
+	memSweepInterval = 2 * time.Minute
+	memMaxEntries    = 10000
+)
+
+// Store defines key-value, atomic counter, and health operations used for OTPs and rate limits.
 type Store interface {
 	Get(ctx context.Context, key string) (string, error)
 	Set(ctx context.Context, key, val string, ttl time.Duration) error
 	Del(ctx context.Context, key string) error
 	IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error)
+	Ping(ctx context.Context) error
 	Close() error
 }
 
@@ -65,6 +71,10 @@ func (r *RedisStore) IncrWithTTL(ctx context.Context, key string, ttl time.Durat
 	return incr.Val(), nil
 }
 
+func (r *RedisStore) Ping(ctx context.Context) error {
+	return r.client.Ping(ctx).Err()
+}
+
 func (r *RedisStore) Close() error {
 	return r.client.Close()
 }
@@ -75,18 +85,54 @@ type memEntry struct {
 	expiresAt time.Time
 }
 
-// MemoryStore provides an in-memory Store for tests and single-instance local development.
+// MemoryStore provides an in-memory Store with bounded expiry sweeping for tests and single-instance dev.
 type MemoryStore struct {
-	mu    sync.Mutex
-	items map[string]memEntry
-	now   func() time.Time
+	mu     sync.Mutex
+	items  map[string]memEntry
+	now    func() time.Time
+	stopCh chan struct{}
+	once   sync.Once
 }
 
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{
-		items: make(map[string]memEntry),
-		now:   time.Now,
+	m := &MemoryStore{
+		items:  make(map[string]memEntry),
+		now:    time.Now,
+		stopCh: make(chan struct{}),
 	}
+	go m.sweepLoop()
+	return m
+}
+
+func (m *MemoryStore) sweepLoop() {
+	ticker := time.NewTicker(memSweepInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-m.stopCh:
+			return
+		case <-ticker.C:
+			m.EvictExpired()
+		}
+	}
+}
+
+// EvictExpired removes all entries whose TTL has elapsed.
+func (m *MemoryStore) EvictExpired() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.evictExpiredLocked(m.now())
+}
+
+func (m *MemoryStore) evictExpiredLocked(now time.Time) int {
+	removed := 0
+	for k, e := range m.items {
+		if now.After(e.expiresAt) {
+			delete(m.items, k)
+			removed++
+		}
+	}
+	return removed
 }
 
 func (m *MemoryStore) Get(_ context.Context, key string) (string, error) {
@@ -103,7 +149,11 @@ func (m *MemoryStore) Get(_ context.Context, key string) (string, error) {
 func (m *MemoryStore) Set(_ context.Context, key, val string, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.items[key] = memEntry{val: val, expiresAt: m.now().Add(ttl)}
+	now := m.now()
+	if len(m.items) > memMaxEntries {
+		m.evictExpiredLocked(now)
+	}
+	m.items[key] = memEntry{val: val, expiresAt: now.Add(ttl)}
 	return nil
 }
 
@@ -118,6 +168,9 @@ func (m *MemoryStore) IncrWithTTL(_ context.Context, key string, ttl time.Durati
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
+	if len(m.items) > memMaxEntries {
+		m.evictExpiredLocked(now)
+	}
 	e, ok := m.items[key]
 	if !ok || now.After(e.expiresAt) {
 		e = memEntry{count: 0, expiresAt: now.Add(ttl)}
@@ -127,6 +180,13 @@ func (m *MemoryStore) IncrWithTTL(_ context.Context, key string, ttl time.Durati
 	return e.count, nil
 }
 
+func (m *MemoryStore) Ping(_ context.Context) error {
+	return nil
+}
+
 func (m *MemoryStore) Close() error {
+	m.once.Do(func() {
+		close(m.stopCh)
+	})
 	return nil
 }
