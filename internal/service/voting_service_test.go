@@ -45,7 +45,7 @@ func (m *memVoterTestRepo) FindByID(_ context.Context, tenantID, electionID, vot
 	return v, nil
 }
 
-func (m *memVoterTestRepo) FindOrCreateDomainVoter(_ context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain string) (domain.Voter, error) {
+func (m *memVoterTestRepo) FindOrCreateDomainVoter(_ context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain, fullName string) (domain.Voter, error) {
 	return domain.Voter{}, errors.New("not used in roll-only test")
 }
 
@@ -176,11 +176,13 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		voters: map[uuid.UUID]domain.Voter{
 			voterID: {
 				ID: voterID, TenantID: tenant.ID, ElectionID: elID,
+				FullName:  "Alice Wanjiku",
 				EmailHash: crypto.HashIdentifier(pepper, "alice@kabarak.ac.ke"),
 				Tags:      []string{"faculty:computing"},
 			},
 			lockoutVoterID: {
 				ID: lockoutVoterID, TenantID: tenant.ID, ElectionID: elID,
+				FullName:  "", // blank roll name accepts any valid full name
 				EmailHash: crypto.HashIdentifier(pepper, "bob@kabarak.ac.ke"),
 			},
 		},
@@ -209,19 +211,44 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 	}
 	ballotBox := &memBallotBox{}
 	mail := mailer.NewConsoleSender()
+	sms := mailer.NewConsoleSMSSender()
 	svc := NewVotingService(elRepo, cfg, voters, vault, ballotBox, cache.NewMemoryStore(), mail, kekSum[:], pepper)
+	svc.SetSMSSender(sms)
 
-	// 1. Anti-enumeration: non-existent voter still returns challenge ID without sending mail
-	chUnknown, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "outsider@gmail.com", "10.0.0.1")
+	// 0. Empty name rejected; invalid phone rejected
+	if _, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "", "alice@kabarak.ac.ke", "", "10.0.0.1"); err == nil {
+		t.Fatal("expected empty full name to be rejected")
+	}
+	if _, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "Alice Wanjiku", "alice@kabarak.ac.ke", "bad-phone", "10.0.0.1"); err == nil {
+		t.Fatal("expected invalid phone number to be rejected")
+	}
+
+	// 1. Anti-enumeration: non-existent voter still returns challenge ID without sending mail/sms
+	chUnknown, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "Outsider Person", "outsider@gmail.com", "0712345678", "10.0.0.1")
 	if err != nil || chUnknown == "" {
 		t.Fatalf("expected opaque challenge for anti-enumeration, got err=%v", err)
 	}
 	if _, ok := mail.Last(); ok {
 		t.Fatal("should not send OTP email to unlisted voter")
 	}
+	if _, ok := sms.Last(); ok {
+		t.Fatal("should not send OTP SMS to unlisted voter")
+	}
+
+	// 1b. Anti-enumeration: wrong full name for a registered voter sends neither email nor SMS
+	chBadName, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "Wrong Name", "alice@kabarak.ac.ke", "0712345678", "10.0.0.1")
+	if err != nil || chBadName == "" {
+		t.Fatalf("expected opaque challenge on name mismatch, got err=%v", err)
+	}
+	if _, ok := mail.Last(); ok {
+		t.Fatal("should not send OTP email when full name does not match roll")
+	}
+	if _, ok := sms.Last(); ok {
+		t.Fatal("should not send OTP SMS when full name does not match roll")
+	}
 
 	// 2. OTP lockout after 5 invalid attempts MUST invalidate even the real code on attempt 6
-	chLockout, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "bob@kabarak.ac.ke", "10.0.0.3")
+	chLockout, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "Bob Otieno", "bob@kabarak.ac.ke", "", "10.0.0.3")
 	if err != nil {
 		t.Fatalf("RequestVoterOTP bob failed: %v", err)
 	}
@@ -239,14 +266,18 @@ func TestVoterOTPAndAnonymousCastSecurity(t *testing.T) {
 		t.Fatal("expected locked-out OTP challenge to reject valid code after 5 failed attempts")
 	}
 
-	// 3. Registered voter receives OTP and verifies
-	chValid, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "alice@kabarak.ac.ke", "10.0.0.2")
+	// 3. Registered voter with case/whitespace-normalized full name receives both Email and SMS OTP
+	chValid, err := svc.RequestVoterOTP(ctx, tenant, elRepo.el, "  alice   WANJIKU ", "alice@kabarak.ac.ke", "0712345678", "10.0.0.2")
 	if err != nil {
 		t.Fatalf("RequestVoterOTP failed: %v", err)
 	}
 	msg, ok := mail.Last()
 	if !ok {
 		t.Fatal("expected OTP email to be sent")
+	}
+	smsMsg, ok := sms.Last()
+	if !ok || smsMsg.Code != msg.Code || smsMsg.To != "+254712345678" {
+		t.Fatalf("expected matching SMS OTP to +254712345678, got ok=%v sms=%+v", ok, smsMsg)
 	}
 	verifiedVoterID, err := svc.VerifyVoterOTP(ctx, tenant.ID, elID, chValid, msg.Code)
 	if err != nil || verifiedVoterID != voterID {

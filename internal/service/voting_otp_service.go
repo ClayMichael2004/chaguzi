@@ -25,7 +25,7 @@ const (
 type VoterRepository interface {
 	FindByEmailHash(ctx context.Context, tenantID, electionID uuid.UUID, emailHash string) (domain.Voter, error)
 	FindByID(ctx context.Context, tenantID, electionID, voterID uuid.UUID) (domain.Voter, error)
-	FindOrCreateDomainVoter(ctx context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain string) (domain.Voter, error)
+	FindOrCreateDomainVoter(ctx context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain, fullName string) (domain.Voter, error)
 }
 
 type TokenVaultRepository interface {
@@ -69,6 +69,7 @@ type VotingService struct {
 	cache     cache.Store
 	limiter   *cache.RateLimiter
 	mailer    mailer.Sender
+	sms       mailer.SMSSender
 	kek       []byte
 	otpPepper []byte
 }
@@ -97,20 +98,37 @@ func NewVotingService(
 	}
 }
 
+// SetSMSSender enables optional SMS OTP delivery when a voter provides a phone number.
+func (s *VotingService) SetSMSSender(sms mailer.SMSSender) {
+	s.sms = sms
+}
+
 // RequestVoterOTP checks eligibility without leaking voter roll membership (anti-enumeration),
-// enforces per-IP and per-email rate limits, stores a hashed 6-digit OTP, and returns an opaque challenge ID.
+// enforces per-IP and per-email rate limits, stores a hashed 6-digit OTP, and dispatches
+// the code to email (and optionally SMS when a phone number is provided).
 func (s *VotingService) RequestVoterOTP(
 	ctx context.Context,
 	tenant domain.Tenant,
 	election domain.Election,
-	rawEmail, clientIP string,
+	rawFullName, rawEmail, rawPhone, clientIP string,
 ) (challengeID string, err error) {
 	if election.Status != domain.StatusOpen {
 		return "", errors.New("voting is not currently open for this election")
 	}
+	fullName := strings.TrimSpace(rawFullName)
+	if len(fullName) < 2 {
+		return "", errors.New("enter your full name")
+	}
 	email, err := mailer.ValidateEmail(rawEmail)
 	if err != nil {
 		return "", errors.New("enter a valid email address")
+	}
+	phone := ""
+	if strings.TrimSpace(rawPhone) != "" {
+		phone, err = mailer.NormalizePhone(rawPhone)
+		if err != nil {
+			return "", errors.New("enter a valid phone number")
+		}
 	}
 
 	if allowed, _, _ := s.limiter.Allow(ctx, "voter_otp_ip", clientIP, 20, 5*time.Minute); !allowed {
@@ -129,20 +147,27 @@ func (s *VotingService) RequestVoterOTP(
 	// Verify domain requirement if DOMAIN_ONLY or HYBRID
 	if election.EligibilityMode == domain.EligibilityDomainOnly || election.EligibilityMode == domain.EligibilityHybrid {
 		if tenant.AllowedEmailDomain == "" || store.EmailDomain(email) != strings.ToLower(tenant.AllowedEmailDomain) {
-			// Anti-enumeration: return opaque challenge ID without sending email
+			// Anti-enumeration: return opaque challenge ID without sending email/SMS
 			return challengeID, nil
 		}
 	}
 
 	var voter domain.Voter
 	if election.EligibilityMode == domain.EligibilityDomainOnly {
-		voter, err = s.voters.FindOrCreateDomainVoter(ctx, tenant.ID, election.ID, emailHash, email)
+		voter, err = s.voters.FindOrCreateDomainVoter(ctx, tenant.ID, election.ID, emailHash, email, fullName)
 	} else {
 		voter, err = s.voters.FindByEmailHash(ctx, tenant.ID, election.ID, emailHash)
 	}
 	if err != nil || voter.TokenIssued {
 		// Anti-enumeration: do not disclose whether email is absent or already voted
 		return challengeID, nil
+	}
+
+	// Verify full name matches voter roll record when one was imported (anti-enumeration on mismatch)
+	if election.EligibilityMode != domain.EligibilityDomainOnly && strings.TrimSpace(voter.FullName) != "" {
+		if normalizeName(voter.FullName) != normalizeName(fullName) {
+			return challengeID, nil
+		}
 	}
 
 	code, err := crypto.GenerateOTP()
@@ -168,7 +193,20 @@ func (s *VotingService) RequestVoterOTP(
 		Code:      code,
 		ExpiresIn: "10 minutes",
 	})
+	if phone != "" && s.sms != nil {
+		_ = s.sms.SendOTPSMS(ctx, mailer.SMSMessage{
+			To:        phone,
+			OrgName:   tenant.Name,
+			Purpose:   election.Title + " Verification Code",
+			Code:      code,
+			ExpiresIn: "10 minutes",
+		})
+	}
 	return challengeID, nil
+}
+
+func normalizeName(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
 // VerifyVoterOTP verifies the 6-digit code in constant time and enforces max 5 attempts.

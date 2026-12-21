@@ -137,14 +137,14 @@ func (s *VoterStore) FindByID(ctx context.Context, tenantID, electionID, voterID
 }
 
 // FindOrCreateDomainVoter looks up or registers a verified domain voter when an election uses DOMAIN_ONLY.
-func (s *VoterStore) FindOrCreateDomainVoter(ctx context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain string) (domain.Voter, error) {
+func (s *VoterStore) FindOrCreateDomainVoter(ctx context.Context, tenantID, electionID uuid.UUID, emailHash, emailPlain, fullName string) (domain.Voter, error) {
 	var v domain.Voter
 	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO voters (tenant_id, election_id, email_hash, email_plain, full_name, tags)
-			VALUES ($1, $2, $3, $4, '', '{}')
+			VALUES ($1, $2, $3, $4, $5, '{}')
 			ON CONFLICT (tenant_id, election_id, email_hash) DO NOTHING
-		`, tenantID, electionID, emailHash, emailPlain)
+		`, tenantID, electionID, emailHash, emailPlain, strings.TrimSpace(fullName))
 		if err != nil {
 			return err
 		}
