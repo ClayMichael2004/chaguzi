@@ -2,12 +2,37 @@ package pdf
 
 import (
 	"bytes"
+	"compress/zlib"
+	"io"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/google/uuid"
 )
+
+func extractPDFStreamText(t *testing.T, raw []byte) string {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+	matches := re.FindAllSubmatch(raw, -1)
+	var out strings.Builder
+	out.Write(raw)
+	for _, m := range matches {
+		zr, err := zlib.NewReader(bytes.NewReader(m[1]))
+		if err != nil {
+			continue
+		}
+		decompressed, err := io.ReadAll(zr)
+		_ = zr.Close()
+		if err == nil {
+			out.Write(decompressed)
+			out.WriteByte('\n')
+		}
+	}
+	return out.String()
+}
 
 func TestRenderCertifiedReport(t *testing.T) {
 	org := domain.Tenant{ID: uuid.New(), Slug: "kabarak", Name: "Kabarak University"}
@@ -40,5 +65,25 @@ func TestRenderCertifiedReport(t *testing.T) {
 	}
 	if !bytes.HasPrefix(raw, []byte("%PDF-")) || len(raw) < 500 {
 		t.Fatalf("expected valid PDF output, got %d bytes", len(raw))
+	}
+
+	text := extractPDFStreamText(t, raw)
+	for _, want := range []string{
+		"Kabarak University",
+		"OFFICIAL CERTIFIED ELECTION RESULTS",
+		"Official Certified Election Record",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("expected PDF content to contain %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		"SHA-256",
+		el.VoterRollHash,
+		manifest.ManifestHash,
+	} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("PDF must NOT expose cryptographic hash string %q", forbidden)
+		}
 	}
 }

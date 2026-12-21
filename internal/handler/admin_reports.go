@@ -136,8 +136,11 @@ func (h *AdminReportsHandler) ReportsPage(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	cacheKey := h.analyticsCacheKey(tenant.ID, *selected, len(reportable))
-	res, _ := h.analytics.AnalyzeCached(r.Context(), h.cache, cacheKey, req)
+	cacheKey := h.analyticsCacheKey(tenant.ID, *selected, reportable)
+	res, ok := h.analytics.GetCached(r.Context(), h.cache, cacheKey)
+	if !ok {
+		res, _ = h.analytics.AnalyzeCached(r.Context(), h.cache, cacheKey, req)
+	}
 
 	// Reorder comparisons newest-first for table display
 	tableRows := append([]templates.ReportElectionRow(nil), comparisons...)
@@ -187,13 +190,16 @@ func (h *AdminReportsHandler) ServeChart(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	req, _, err := h.buildAnalyticsRequest(r.Context(), tenant, reportable, selected)
-	if err != nil {
-		http.Error(w, "Unable to generate chart", http.StatusInternalServerError)
-		return
+	cacheKey := h.analyticsCacheKey(tenant.ID, selected, reportable)
+	res, hit := h.analytics.GetCached(r.Context(), h.cache, cacheKey)
+	if !hit {
+		req, _, err := h.buildAnalyticsRequest(r.Context(), tenant, reportable, selected)
+		if err != nil {
+			http.Error(w, "Unable to generate chart", http.StatusInternalServerError)
+			return
+		}
+		res, _ = h.analytics.AnalyzeCached(r.Context(), h.cache, cacheKey, req)
 	}
-	cacheKey := h.analyticsCacheKey(tenant.ID, selected, len(reportable))
-	res, _ := h.analytics.AnalyzeCached(r.Context(), h.cache, cacheKey, req)
 
 	asset, ok := res.Charts[kind]
 	if !ok || len(asset.Data) == 0 {
@@ -432,8 +438,18 @@ func (h *AdminReportsHandler) loadTagTurnoutForTenant(ctx context.Context, tenan
 	return map[uuid.UUID][]domain.TagTurnout{}
 }
 
-func (h *AdminReportsHandler) analyticsCacheKey(tenantID uuid.UUID, selected domain.Election, reportableCount int) string {
-	return fmt.Sprintf("analytics:v3:%s:%s:%s:%d:%d", tenantID, selected.ID, selected.Status, selected.UpdatedAt.Unix(), reportableCount)
+func (h *AdminReportsHandler) analyticsCacheKey(tenantID uuid.UUID, selected domain.Election, reportable []domain.Election) string {
+	certCount := 0
+	var maxUpdated int64
+	for _, el := range reportable {
+		if el.Status == domain.StatusCertified || el.Status == domain.StatusArchived {
+			certCount++
+		}
+		if ts := el.UpdatedAt.Unix(); ts > maxUpdated {
+			maxUpdated = ts
+		}
+	}
+	return fmt.Sprintf("analytics:v4:%s:%s:%s:%d:%d:%d:%d", tenantID, selected.ID, selected.Status, selected.UpdatedAt.Unix(), len(reportable), certCount, maxUpdated)
 }
 
 func (h *AdminReportsHandler) buildAnalyticsRequest(
@@ -529,7 +545,7 @@ func (h *AdminReportsHandler) buildPositionInputs(ctx context.Context, tenantID,
 	if err != nil {
 		return nil
 	}
-	voters, _ := h.voters.ListAllVotersForHash(ctx, tenantID, electionID)
+	totalEligible, voters := loadEligibleCountOrVoters(ctx, tenantID, electionID, positions, h.voters)
 
 	votesByCand := make(map[uuid.UUID]int)
 	abstByPos := make(map[uuid.UUID]int)
@@ -558,12 +574,7 @@ func (h *AdminReportsHandler) buildPositionInputs(ctx context.Context, tenantID,
 				Votes: v,
 			})
 		}
-		elig := 0
-		for _, v := range voters {
-			if domain.VoterEligibleForPosition(v.Tags, p.RequiredTags) {
-				elig++
-			}
-		}
+		elig := countPositionEligible(p.RequiredTags, totalEligible, voters)
 		reqLabels := make([]string, 0, len(p.RequiredTags))
 		for _, tag := range p.RequiredTags {
 			reqLabels = append(reqLabels, domain.HumanRestrictionLabel(tag))

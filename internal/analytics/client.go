@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
@@ -125,6 +126,15 @@ type Client struct {
 	baseURL    string
 	apiSecret  string
 	httpClient *http.Client
+
+	inflightMu sync.Mutex
+	inflight   map[string]*inflightCall
+}
+
+type inflightCall struct {
+	done chan struct{}
+	res  AnalyzeResponse
+	err  error
 }
 
 func NewClient(baseURL, apiSecret string) *Client {
@@ -143,16 +153,58 @@ func NewClient(baseURL, apiSecret string) *Client {
 	}
 }
 
+// GetCached returns a cached AnalyzeResponse in O(1) without constructing an AnalyzeRequest.
+func (c *Client) GetCached(ctx context.Context, cacheStore cache.Store, cacheKey string) (AnalyzeResponse, bool) {
+	if cacheStore == nil || cacheKey == "" {
+		return AnalyzeResponse{}, false
+	}
+	raw, err := cacheStore.Get(ctx, cacheKey)
+	if err != nil || raw == "" {
+		return AnalyzeResponse{}, false
+	}
+	var cached AnalyzeResponse
+	if json.Unmarshal([]byte(raw), &cached) != nil || cached.Engine == "" {
+		return AnalyzeResponse{}, false
+	}
+	return cached, true
+}
+
 func (c *Client) AnalyzeCached(ctx context.Context, cacheStore cache.Store, cacheKey string, req AnalyzeRequest) (AnalyzeResponse, error) {
-	if cacheStore != nil && cacheKey != "" {
-		if raw, err := cacheStore.Get(ctx, cacheKey); err == nil && raw != "" {
-			var cached AnalyzeResponse
-			if json.Unmarshal([]byte(raw), &cached) == nil && cached.Engine != "" {
-				return cached, nil
-			}
-		}
+	if cached, ok := c.GetCached(ctx, cacheStore, cacheKey); ok {
+		return cached, nil
 	}
 
+	if c != nil && cacheKey != "" {
+		c.inflightMu.Lock()
+		if c.inflight == nil {
+			c.inflight = make(map[string]*inflightCall)
+		}
+		if call, ok := c.inflight[cacheKey]; ok {
+			c.inflightMu.Unlock()
+			select {
+			case <-call.done:
+				return call.res, call.err
+			case <-ctx.Done():
+				return AnalyzeResponse{}, ctx.Err()
+			}
+		}
+		call := &inflightCall{done: make(chan struct{})}
+		c.inflight[cacheKey] = call
+		c.inflightMu.Unlock()
+
+		res := c.computeAndCache(ctx, cacheStore, cacheKey, req)
+		call.res = res
+		c.inflightMu.Lock()
+		delete(c.inflight, cacheKey)
+		c.inflightMu.Unlock()
+		close(call.done)
+		return res, nil
+	}
+
+	return c.computeAndCache(ctx, cacheStore, cacheKey, req), nil
+}
+
+func (c *Client) computeAndCache(ctx context.Context, cacheStore cache.Store, cacheKey string, req AnalyzeRequest) AnalyzeResponse {
 	var res AnalyzeResponse
 	if c != nil && c.baseURL != "" {
 		pyRes, err := c.callPython(ctx, req)
@@ -171,7 +223,7 @@ func (c *Client) AnalyzeCached(ctx context.Context, cacheStore cache.Store, cach
 			_ = cacheStore.Set(ctx, cacheKey, string(raw), defaultCacheTTL)
 		}
 	}
-	return res, nil
+	return res
 }
 
 func (c *Client) callPython(ctx context.Context, req AnalyzeRequest) (AnalyzeResponse, error) {

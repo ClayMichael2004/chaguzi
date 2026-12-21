@@ -19,6 +19,7 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 		"006_tallies_abstain_unique.sql",
 		"007_backend_qa_indexes.sql",
 		"008_security_guards_hardening.sql",
+		"009_qa_performance_indexes.sql",
 	}
 	if len(migrations) != len(expected) {
 		t.Fatalf("expected %d migrations, got %d", len(expected), len(migrations))
@@ -59,6 +60,20 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 	} {
 		if !strings.Contains(secSQL, mustHave) {
 			t.Fatalf("008_security_guards_hardening.sql missing %q", mustHave)
+		}
+	}
+
+	perfSQL := migrations[8].SQL
+	for _, mustHave := range []string{
+		"idx_voters_tenant_election_issued",
+		"idx_voters_tags_gin",
+		"idx_position_keys_election",
+		"idx_tallies_election",
+		"idx_admin_sessions_expires",
+		"DROP INDEX IF EXISTS idx_voters_lookup",
+	} {
+		if !strings.Contains(perfSQL, mustHave) {
+			t.Fatalf("009_qa_performance_indexes.sql missing %q", mustHave)
 		}
 	}
 }

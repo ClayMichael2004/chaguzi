@@ -65,7 +65,7 @@ func AdminReportsPage(
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner hero-banner-brand hero-banner-compact\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"hero-banner hero-banner-brand\"><div class=\"hero-top-row\"><div class=\"hero-tag-row\"><span class=\"hero-tag\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -137,7 +137,7 @@ func AdminReportsPage(
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div><div><h2 class=\"hero-title hero-title-sm\">Reports & Election Analytics</h2><p class=\"hero-desc\">Review turnout distributions, gender &amp; PWD participation, race competitiveness, inter-election comparisons, and official downloadable records.</p></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div><div><h2 class=\"hero-title\">Reports &amp; Election Analytics</h2><p class=\"hero-desc\">Review turnout distributions, gender &amp; PWD participation, race competitiveness, inter-election comparisons, and official downloadable records.</p></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

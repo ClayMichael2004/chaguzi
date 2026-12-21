@@ -42,17 +42,40 @@ func ParseTags(raw string) []string {
 }
 
 // VoterEligibleForPosition returns true when a voter holds every tag required by a position.
+// Uses a zero-allocation linear scan for typical tag sets (<= 16 tags) and a map lookup beyond that.
 func VoterEligibleForPosition(voterTags, requiredTags []string) bool {
 	if len(requiredTags) == 0 {
 		return true
 	}
-	held := make(map[string]bool, len(voterTags))
+	if len(voterTags) <= 16 {
+		for _, req := range requiredTags {
+			req = strings.TrimSpace(req)
+			if req == "" {
+				continue
+			}
+			found := false
+			for _, vt := range voterTags {
+				if strings.EqualFold(strings.TrimSpace(vt), req) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+		return true
+	}
+	held := make(map[string]struct{}, len(voterTags))
 	for _, t := range voterTags {
-		held[strings.ToLower(strings.TrimSpace(t))] = true
+		held[strings.ToLower(strings.TrimSpace(t))] = struct{}{}
 	}
 	for _, req := range requiredTags {
 		req = strings.ToLower(strings.TrimSpace(req))
-		if req != "" && !held[req] {
+		if req == "" {
+			continue
+		}
+		if _, ok := held[req]; !ok {
 			return false
 		}
 	}

@@ -14,25 +14,28 @@ type SetupCounts struct {
 }
 
 templ ElectionSetupHeader(org domain.Tenant, el domain.Election, activeStep string, counts SetupCounts) {
-	<div class="page-header">
-		<div class="page-header-main">
-			<div class="page-title-row">
-				<h2 class="page-title">{ el.Title }</h2>
+	<div class="hero-banner hero-banner-brand">
+		<div class="hero-top-row">
+			<div class="hero-tag-row">
+				<span class="hero-tag">{ org.Name }</span>
 				@StatusBadge(el.Status)
 				if el.IsSandbox {
 					@SandboxBadge()
 				}
 			</div>
-			<p class="page-subtitle">
+			<div class="page-actions">
+				<a href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()) } class="cat-pill">Back to Overview</a>
+			</div>
+		</div>
+		<div>
+			<h2 class="hero-title">{ el.Title }</h2>
+			<p class="hero-desc">
 				if el.Status == domain.StatusDraft {
 					Follow the three steps below before locking the election. Everything can be edited freely while in draft.
 				} else {
 					This election is locked (read-only). Categories, positions, candidates, and the voter list can no longer be changed.
 				}
 			</p>
-		</div>
-		<div class="page-actions">
-			<a href={ templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()) } class="cat-pill">Back to Overview</a>
 		</div>
 	</div>
 

@@ -206,6 +206,14 @@ class AnalyticsServiceTest(unittest.TestCase):
         finally:
             os.environ.pop("ANALYTICS_API_SECRET", None)
 
+    def test_oversized_payload_rejected(self):
+        too_many_elections = [
+            {"id": f"e{i}", "title": f"Election {i}", "status": "CERTIFIED", "eligible": 10, "voted": 5, "absent": 5}
+            for i in range(101)
+        ]
+        resp = self.client.post("/v1/analyze", json={"org_name": "Bounds Test", "elections": too_many_elections})
+        self.assertEqual(resp.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

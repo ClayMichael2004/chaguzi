@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -289,5 +291,160 @@ func TestAnonymousCastGuardStripsPIIAndTurnstileVerifier(t *testing.T) {
 	}
 	if ok, err := tv.Verify(context.Background(), "good-token", "1.2.3.4"); err != nil || !ok {
 		t.Fatal("expected valid Turnstile token to pass")
+	}
+}
+
+type countingTenantLookup struct {
+	calls atomic.Int32
+	data  map[string]domain.Tenant
+}
+
+func (c *countingTenantLookup) GetTenantBySlug(_ context.Context, slug string) (domain.Tenant, error) {
+	c.calls.Add(1)
+	t, ok := c.data[slug]
+	if !ok {
+		return domain.Tenant{}, store.ErrNotFound
+	}
+	return t, nil
+}
+
+func TestCachedTenantLookupHitExpiryInvalidateAndConcurrency(t *testing.T) {
+	t1 := domain.Tenant{ID: uuid.New(), Slug: "kabarak", Name: "Kabarak"}
+	inner := &countingTenantLookup{data: map[string]domain.Tenant{"kabarak": t1}}
+	now := time.Unix(1700000000, 0)
+	cached := NewCachedTenantLookup(inner, 30*time.Second)
+	cached.now = func() time.Time { return now }
+
+	// First lookup hits inner, second hits cache
+	if _, err := cached.GetTenantBySlug(context.Background(), "kabarak"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := cached.GetTenantBySlug(context.Background(), "KABARAK"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if inner.calls.Load() != 1 {
+		t.Fatalf("expected 1 inner lookup on cache hit, got %d", inner.calls.Load())
+	}
+
+	// NotFound must NOT be cached
+	if _, err := cached.GetTenantBySlug(context.Background(), "missing"); err != store.ErrNotFound {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	if _, err := cached.GetTenantBySlug(context.Background(), "missing"); err != store.ErrNotFound {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	if inner.calls.Load() != 3 {
+		t.Fatalf("expected ErrNotFound not to be cached (calls=3), got %d", inner.calls.Load())
+	}
+
+	// Invalidate forces refresh
+	cached.Invalidate("kabarak")
+	if _, err := cached.GetTenantBySlug(context.Background(), "kabarak"); err != nil {
+		t.Fatalf("unexpected error after invalidate: %v", err)
+	}
+	if inner.calls.Load() != 4 {
+		t.Fatalf("expected 4 calls after invalidate, got %d", inner.calls.Load())
+	}
+
+	// TTL expiry forces refresh
+	now = now.Add(31 * time.Second)
+	if _, err := cached.GetTenantBySlug(context.Background(), "kabarak"); err != nil {
+		t.Fatalf("unexpected error after expiry: %v", err)
+	}
+	if inner.calls.Load() != 5 {
+		t.Fatalf("expected 5 calls after TTL expiry, got %d", inner.calls.Load())
+	}
+
+	// Concurrent safety
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				_, _ = cached.GetTenantBySlug(context.Background(), "kabarak")
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+type fastPathSessionStore struct {
+	session   domain.AdminSession
+	user      domain.OrgUser
+	joinCalls atomic.Int32
+	oldCalls  atomic.Int32
+}
+
+func (f *fastPathSessionStore) GetAdminSession(_ context.Context, _ uuid.UUID, _ string) (domain.AdminSession, error) {
+	f.oldCalls.Add(1)
+	return domain.AdminSession{}, store.ErrNotFound
+}
+
+func (f *fastPathSessionStore) GetUserByID(_ context.Context, _, _ uuid.UUID) (domain.OrgUser, error) {
+	f.oldCalls.Add(1)
+	return domain.OrgUser{}, store.ErrNotFound
+}
+
+func (f *fastPathSessionStore) GetAdminSessionWithUser(_ context.Context, tenantID uuid.UUID, tokenHash string) (domain.AdminSession, domain.OrgUser, error) {
+	f.joinCalls.Add(1)
+	if f.session.TenantID != tenantID || f.session.TokenHash != tokenHash {
+		return domain.AdminSession{}, domain.OrgUser{}, store.ErrNotFound
+	}
+	return f.session, f.user, nil
+}
+
+func TestRequireAdminUsesSingleQueryFastPath(t *testing.T) {
+	t1 := domain.Tenant{ID: uuid.New(), Slug: "kabarak", Name: "Kabarak"}
+	pepper := []byte("pepper")
+	rawTok := "fast-tok"
+	uid := uuid.New()
+	fs := &fastPathSessionStore{
+		session: domain.AdminSession{TenantID: t1.ID, UserID: uid, TokenHash: crypto.HashIdentifier(pepper, rawTok)},
+		user:    domain.OrgUser{ID: uid, TenantID: t1.ID, Role: domain.RoleOwner, IsActive: true},
+	}
+
+	mw := RequireAdmin(fs, pepper, domain.RoleOwner)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, ok := CurrentAdmin(r.Context())
+		if !ok || u.ID != uid {
+			t.Fatal("expected authenticated admin in context")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/o/kabarak/admin", nil)
+	req = req.WithContext(WithTenant(req.Context(), t1))
+	req.AddCookie(&http.Cookie{Name: AdminCookieName, Value: rawTok})
+	rec := httptest.NewRecorder()
+	mw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || fs.joinCalls.Load() != 1 || fs.oldCalls.Load() != 0 {
+		t.Fatalf("expected 200 via single JOIN query, got code=%d join=%d old=%d", rec.Code, fs.joinCalls.Load(), fs.oldCalls.Load())
+	}
+
+	// Inactive user MUST redirect even via fast path
+	fs.user.IsActive = false
+	recInactive := httptest.NewRecorder()
+	mw.ServeHTTP(recInactive, req)
+	if recInactive.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 redirect for inactive admin, got %d", recInactive.Code)
+	}
+
+	// Active user with insufficient role MUST return 403
+	fs.user.IsActive = true
+	fs.user.Role = domain.RoleObserver
+	recRole := httptest.NewRecorder()
+	mw.ServeHTTP(recRole, req)
+	if recRole.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for observer on owner route, got %d", recRole.Code)
+	}
+}
+
+func BenchmarkCachedTenantLookup(b *testing.B) {
+	t1 := domain.Tenant{ID: uuid.New(), Slug: "kabarak", Name: "Kabarak"}
+	cached := NewCachedTenantLookup(stubTenantLookup{tenants: map[string]domain.Tenant{"kabarak": t1}}, 30*time.Second)
+	_, _ = cached.GetTenantBySlug(context.Background(), "kabarak")
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_, _ = cached.GetTenantBySlug(context.Background(), "kabarak")
 	}
 }

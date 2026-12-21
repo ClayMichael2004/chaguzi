@@ -15,27 +15,33 @@ templ AdminAuditPage(
 	logs []domain.AuditLog,
 ) {
 	@Layout(meta) {
-		<div class="page-header">
-			<div class="page-header-main">
-				<h2 class="page-title">Activity & Security Log</h2>
-				<p class="page-subtitle">Permanent record of admin actions for { org.Name }. Voter choices are never saved here.</p>
-			</div>
-			if adminUser.Role.CanManageElections() {
-				<div class="page-actions">
-					<form
-						action={ templ.SafeURL("/o/" + org.Slug + "/admin/purge-pii") }
-						method="POST"
-						data-confirm-title="Clean Up Old Voter Details"
-						data-confirm-message="Remove stored emails and full names from completed elections past their cleanup period? This cannot be undone."
-						data-confirm-tone="danger"
-						data-confirm-label="Clean Up Now"
-						data-loading-text="Cleaning up old voter details..."
-					>
-						@CSRFField()
-						<button type="submit" class="btn-primary btn-secondary btn-inline">Clean Up Old Voter Details</button>
-					</form>
+		<div class="hero-banner hero-banner-brand">
+			<div class="hero-top-row">
+				<div class="hero-tag-row">
+					<span class="hero-tag">{ org.Name }</span>
+					<span class="badge-status COMPLETED">Audit Trail</span>
 				</div>
-			}
+				if adminUser.Role.CanManageElections() {
+					<div class="page-actions">
+						<form
+							action={ templ.SafeURL("/o/" + org.Slug + "/admin/purge-pii") }
+							method="POST"
+							data-confirm-title="Clean Up Old Voter Details"
+							data-confirm-message="Remove stored emails and full names from completed elections past their cleanup period? This cannot be undone."
+							data-confirm-tone="danger"
+							data-confirm-label="Clean Up Now"
+							data-loading-text="Cleaning up old voter details..."
+						>
+							@CSRFField()
+							<button type="submit" class="btn-primary btn-secondary btn-inline">Clean Up Old Voter Details</button>
+						</form>
+					</div>
+				}
+			</div>
+			<div>
+				<h2 class="hero-title">Activity &amp; Security Log</h2>
+				<p class="hero-desc">Permanent record of admin actions for { org.Name }. Voter choices are never saved here.</p>
+			</div>
 		</div>
 
 		<div class="grid-12">
