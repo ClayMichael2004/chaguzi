@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClayMichael2004/chaguzi/internal/analytics"
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
 	"github.com/ClayMichael2004/chaguzi/internal/config"
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
@@ -39,6 +40,7 @@ type RouterDeps struct {
 	TallyStore    *store.TallyStore
 	AuditStore    *store.AuditStore
 	PurgeService  *service.PurgeService
+	Analytics     *analytics.Client
 }
 
 // NewRouter wires all HTTP routes, security headers, CSRF protection, tenant resolution, RBAC, and zero-PII ballot guards.
@@ -74,6 +76,11 @@ func NewRouter(d RouterDeps) http.Handler {
 	voter := NewVoterHandler(cfg, d.ElectionStore, d.BallotStore, votingSvc, turnstile, d.Storage)
 	voter.SetRateLimiter(limiter)
 	results := NewResultsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Storage)
+	analyticsClient := d.Analytics
+	if analyticsClient == nil {
+		analyticsClient = analytics.NewClient(cfg.AnalyticsURL, cfg.AnalyticsAPISecret)
+	}
+	adminReports := NewAdminReportsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Cache, analyticsClient, d.Storage)
 	auditH := NewAuditHandler(cfg, d.AuditStore, tallySvc, d.PurgeService, d.Storage)
 
 	mux := http.NewServeMux()
@@ -186,6 +193,11 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/close", withAnyAdmin(adminBallot.CloseElection))
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/certify", withAnyAdmin(auditH.CertifyElection))
 
+	mux.Handle("GET /o/{orgSlug}/admin/reports", withAnyAdmin(adminReports.ReportsPage))
+	mux.Handle("GET /o/{orgSlug}/admin/reports/chart/{kind}", withAnyAdmin(adminReports.ServeChart))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/reports/results.pdf", withAnyAdmin(adminReports.DownloadPDF))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/reports/turnout.csv", withAnyAdmin(adminReports.DownloadTurnoutCSV))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/reports/demographics.csv", withAnyAdmin(adminReports.DownloadDemographicsCSV))
 	mux.Handle("GET /o/{orgSlug}/admin/audit", withAnyAdmin(auditH.ViewAuditLog))
 	mux.Handle("POST /o/{orgSlug}/admin/purge-pii", withAnyAdmin(auditH.TriggerPIIPurge))
 
@@ -200,10 +212,10 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/cast", castLimitMW(middleware.AnonymousCastGuard(withTenant(http.HandlerFunc(voter.CastBallot)))))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/receipt", withTenant(http.HandlerFunc(voter.Receipt)))
 
-	// Certified Results & Audit Downloads
+	// Public Certified Results (view-only for voters; PDF/CSV exports strictly admin-only)
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results", withTenant(http.HandlerFunc(results.ViewResults)))
-	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results.pdf", withTenant(http.HandlerFunc(results.DownloadPDF)))
-	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/turnout.csv", withTenant(http.HandlerFunc(results.DownloadTurnoutCSV)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/results.pdf", withTenant(http.HandlerFunc(results.ExportsRestrictedToAdmin)))
+	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/turnout.csv", withTenant(http.HandlerFunc(results.ExportsRestrictedToAdmin)))
 
 	secMW := middleware.SecurityHeaders(cfg.MediaBaseURL, cfg.CookieSecure)
 	maintMW := middleware.Maintenance(cfg.MaintenanceMode, renderError)

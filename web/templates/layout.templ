@@ -186,6 +186,21 @@ templ Layout(meta PageMeta) {
 						<div class="skeleton skeleton-panel-lg"></div>
 					</div>
 				</div>
+				<div class="nav-skeleton-inner" data-skeleton-variant="reports">
+					<div class="skeleton skeleton-hero-sm"></div>
+					<div class="nav-skeleton-grid-5">
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+						<div class="skeleton skeleton-card"></div>
+					</div>
+					<div class="nav-skeleton-two-col">
+						<div class="skeleton skeleton-panel-lg"></div>
+						<div class="skeleton skeleton-panel-lg"></div>
+					</div>
+					<div class="skeleton skeleton-table"></div>
+				</div>
 			</div>
 			if meta.Sidebar != nil {
 				<div class="admin-shell" id="adminShell">
@@ -219,6 +234,12 @@ templ Layout(meta PageMeta) {
 										<rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"></rect>
 									</svg>
 									<span class="sidebar-label">Overview</span>
+								</a>
+								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/reports") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "reports") } title="Reports & Records">
+									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+										<path d="M2.5 13V8.5M6.2 13V5M9.8 13V7M13.5 13V3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+									</svg>
+									<span class="sidebar-label">Reports &amp; Records</span>
 								</a>
 								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/audit") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "audit") } title="Activity Log">
 									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -566,6 +587,8 @@ func sidebarSectionLabel(sec string) string {
 		return "Candidates"
 	case "voters":
 		return "Voter Roll"
+	case "reports":
+		return "Reports & Records"
 	case "audit":
 		return "Activity Log"
 	case "team":

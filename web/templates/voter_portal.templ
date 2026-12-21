@@ -189,7 +189,7 @@ templ VoterPortalPage(
 							<span>{ p.Position.Title }</span>
 							<span class="hero-tag">{ p.Position.CategoryName }</span>
 							for _, tag := range p.Position.RequiredTags {
-								<span class="badge-tag">{ tag }</span>
+								<span class="badge-tag">{ domain.HumanRestrictionLabel(tag) }</span>
 							}
 						</div>
 						<span class="section-meta">{ fmt.Sprintf("%d Candidates", len(p.Candidates)) }</span>

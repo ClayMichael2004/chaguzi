@@ -64,7 +64,11 @@ func (h *AdminBallotHandler) AddSingleVoter(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("full_name"))
-	tags := domain.ParseTags(r.FormValue("tags"))
+	tags := domain.MergeDemographicTags(
+		r.FormValue("gender"),
+		r.FormValue("is_pwd") == "1",
+		r.FormValue("tags"),
+	)
 	row := domain.ParsedVoterRow{
 		Email:     email,
 		EmailHash: crypto.HashIdentifier(h.cfg.OTPPepper, email),

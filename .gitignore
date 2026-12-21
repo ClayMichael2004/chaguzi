@@ -25,3 +25,10 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python analytics service
+.venv/
+services/analytics/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

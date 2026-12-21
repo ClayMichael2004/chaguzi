@@ -184,12 +184,25 @@ templ AdminBuilderPage(
 									<input type="text" id="pos_title" name="title" placeholder="e.g. Guild President" class="form-control" required/>
 								</div>
 							</div>
-							<div class="form-group">
-								<label for="pos_tags">Limit to Voter Groups (optional)</label>
-								<input type="text" id="pos_tags" name="required_tags" placeholder="e.g. group:pwd or faculty:computing" class="form-control"/>
-								<p class="form-hint">Optional comma-separated group labels like faculty:computing. Leave blank so everyone can vote.</p>
+							<div class="form-row-2">
+								<div class="form-group">
+									<label for="pos_gender">Gender Eligibility</label>
+									<select id="pos_gender" name="gender_restriction" class="form-control">
+										<option value="">Open to All Genders</option>
+										<option value="female">Female Voters Only (Ladies)</option>
+										<option value="male">Male Voters Only</option>
+									</select>
+								</div>
+								<div class="form-group">
+									<label for="pos_tags">Additional Group Labels (optional)</label>
+									<input type="text" id="pos_tags" name="required_tags" placeholder="e.g. faculty:computing" class="form-control"/>
+								</div>
 							</div>
 							<div class="checkbox-row">
+								<label class="checkbox-field">
+									<input type="checkbox" name="require_pwd" value="1"/>
+									Persons with Disabilities (PWD) Only
+								</label>
 								<label class="checkbox-field">
 									<input type="checkbox" name="allow_abstain" value="1" checked/>
 									Allow Abstain
@@ -199,6 +212,7 @@ templ AdminBuilderPage(
 									Randomize Candidate Order
 								</label>
 							</div>
+							<p class="form-hint">Only voters matching every selected rule will see and vote on this post.</p>
 							<button type="submit" class="btn-primary">Add Position</button>
 						</form>
 					}
@@ -214,7 +228,7 @@ templ AdminBuilderPage(
 								if len(p.RequiredTags) > 0 {
 									<div class="tag-row">
 										for _, tag := range p.RequiredTags {
-											<span class="badge-tag">{ tag }</span>
+											<span class="badge-tag">{ domain.HumanRestrictionLabel(tag) }</span>
 										}
 									</div>
 								}

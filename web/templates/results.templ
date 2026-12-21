@@ -41,10 +41,6 @@ templ CertifiedResultsPage(
 					<span class="hero-tag">{ org.Name }</span>
 					@StatusBadge(el.Status)
 				</div>
-				<div class="page-actions">
-					<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/turnout.csv") } class="cat-pill" data-no-skeleton="1">Turnout CSV</a>
-					<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + el.Slug + "/results.pdf") } class="btn-primary btn-accent btn-inline" data-no-skeleton="1">Export Certified PDF</a>
-				</div>
 			</div>
 			<div>
 				<h2 class="hero-title hero-title-sm">Official Certified Results</h2>
@@ -80,7 +76,7 @@ templ CertifiedResultsPage(
 		</div>
 
 		<div class="record-verified-strip">
-			<span class="record-verified-text"><strong>Official Certified Record</strong> — Final tally verified and locked. Download the Certified PDF or Turnout CSV for full audit records.</span>
+			<span class="record-verified-text"><strong>Official Certified Record</strong> — Final tally verified and locked. Detailed election reports and downloadable records are available to organization administrators.</span>
 			<span class="badge-status COMPLETED">Verified</span>
 		</div>
 

@@ -85,7 +85,7 @@ func AdminVotersPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"form-group\"><label for=\"voter_csv\">CSV File</label> <input type=\"file\" id=\"voter_csv\" name=\"csv_file\" accept=\".csv,text/csv\" class=\"form-control\" data-csv-preview=\"voterCsvPreview\" required><p class=\"form-hint\">Columns: <code>email, full_name, tags</code>. Example: <code>jane@school.ac.ke, Jane Doe, \"faculty:computing\"</code></p><div id=\"voterCsvPreview\" class=\"upload-preview-box hidden\" aria-live=\"polite\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary\">Upload CSV</button></div></form></div><div class=\"card-panel card-panel-tinted col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Add Single Voter</h3><p class=\"panel-subtitle\">Add or update one voter on the draft eligibility roll.</p></div></div><form action=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"form-group\"><label for=\"voter_csv\">CSV File</label> <input type=\"file\" id=\"voter_csv\" name=\"csv_file\" accept=\".csv,text/csv\" class=\"form-control\" data-csv-preview=\"voterCsvPreview\" required><p class=\"form-hint\">Columns: <code>email, full_name, gender, pwd, faculty, tags</code>. Only <code>email</code> is required. Example: <code>jane@school.ac.ke, Jane Doe, Female, yes, Computing,</code></p><div id=\"voterCsvPreview\" class=\"upload-preview-box hidden\" aria-live=\"polite\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary\">Upload CSV</button></div></form></div><div class=\"card-panel card-panel-tinted col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Add Single Voter</h3><p class=\"panel-subtitle\">Add or update one voter on the draft eligibility roll.</p></div></div><form action=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -106,7 +106,7 @@ func AdminVotersPage(
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<div class=\"form-group\"><label for=\"voter_email\">Institutional Email</label> <input type=\"email\" id=\"voter_email\" name=\"email\" placeholder=\"voter@school.ac.ke\" class=\"form-control\" required></div><div class=\"form-row-2\"><div class=\"form-group\"><label for=\"voter_name\">Full Name</label> <input type=\"text\" id=\"voter_name\" name=\"full_name\" placeholder=\"Exact full name for voter verification\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"voter_tags\">Tags (optional)</label> <input type=\"text\" id=\"voter_tags\" name=\"tags\" placeholder=\"e.g. group:pwd\" class=\"form-control\"></div></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary btn-accent\">Add Voter</button></div></form></div></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<div class=\"form-group\"><label for=\"voter_email\">Institutional Email</label> <input type=\"email\" id=\"voter_email\" name=\"email\" placeholder=\"voter@school.ac.ke\" class=\"form-control\" required></div><div class=\"form-row-2\"><div class=\"form-group\"><label for=\"voter_name\">Full Name</label> <input type=\"text\" id=\"voter_name\" name=\"full_name\" placeholder=\"Exact full name for voter verification\" class=\"form-control\"></div><div class=\"form-group\"><label for=\"voter_gender\">Gender</label> <select id=\"voter_gender\" name=\"gender\" class=\"form-control\"><option value=\"\">Not specified</option> <option value=\"female\">Female</option> <option value=\"male\">Male</option> <option value=\"nonbinary\">Non-binary / Other</option></select></div></div><div class=\"form-group\"><label for=\"voter_tags\">Additional Group Labels (optional)</label> <input type=\"text\" id=\"voter_tags\" name=\"tags\" placeholder=\"e.g. faculty:computing\" class=\"form-control\"></div><div class=\"checkbox-row\"><label class=\"checkbox-field\"><input type=\"checkbox\" name=\"is_pwd\" value=\"1\"> Person with Disability (PWD)</label></div><div class=\"form-push-bottom\"><button type=\"submit\" class=\"btn-primary btn-accent\">Add Voter</button></div></form></div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -118,7 +118,7 @@ func AdminVotersPage(
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d registered", counts.Voters))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 97, Col: 76}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 112, Col: 76}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
@@ -142,7 +142,7 @@ func AdminVotersPage(
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Showing first %d of %d voters. Use search or CSV re-upload to manage records.", len(voters), counts.Voters))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 104, Col: 129}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 119, Col: 129}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 				if templ_7745c5c3_Err != nil {
@@ -194,7 +194,7 @@ func AdminVotersPage(
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.ResolveAttributeValue(v.EmailPlain + " " + v.FullName + " " + strings.Join(v.Tags, " "))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 135, Col: 115}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 150, Col: 115}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 				if templ_7745c5c3_Err != nil {
@@ -208,7 +208,7 @@ func AdminVotersPage(
 					var templ_7745c5c3_Var8 string
 					templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(v.EmailPlain)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 138, Col: 24}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 153, Col: 24}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 					if templ_7745c5c3_Err != nil {
@@ -222,7 +222,7 @@ func AdminVotersPage(
 					var templ_7745c5c3_Var9 string
 					templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(shortHash(v.EmailHash))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 140, Col: 67}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 155, Col: 67}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 					if templ_7745c5c3_Err != nil {
@@ -241,7 +241,7 @@ func AdminVotersPage(
 					var templ_7745c5c3_Var10 string
 					templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(v.FullName)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 145, Col: 22}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 160, Col: 22}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 					if templ_7745c5c3_Err != nil {
@@ -268,9 +268,9 @@ func AdminVotersPage(
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var11 string
-						templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(tag)
+						templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(domain.HumanTagLabel(tag))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 154, Col: 41}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 169, Col: 63}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 						if templ_7745c5c3_Err != nil {
@@ -323,7 +323,7 @@ func AdminVotersPage(
 					var templ_7745c5c3_Var12 templ.SafeURL
 					templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/voters/" + v.ID.String() + "/delete"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 173, Col: 131}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 188, Col: 131}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 					if templ_7745c5c3_Err != nil {
@@ -365,7 +365,7 @@ func AdminVotersPage(
 			var templ_7745c5c3_Var13 templ.SafeURL
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + el.ID.String() + "/candidates"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 203, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 218, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -378,7 +378,7 @@ func AdminVotersPage(
 			var templ_7745c5c3_Var14 templ.SafeURL
 			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL("/o/" + org.Slug + "/admin?election=" + el.ID.String()))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 204, Col: 82}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin_voters.templ`, Line: 219, Col: 82}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 			if templ_7745c5c3_Err != nil {

@@ -161,6 +161,13 @@ type Voter struct {
 	CreatedAt   time.Time
 }
 
+// TagTurnout holds aggregated zero-PII turnout counts per eligibility/demographic tag.
+type TagTurnout struct {
+	Tag      string
+	Eligible int
+	Voted    int
+}
+
 type PositionKey struct {
 	TenantID      uuid.UUID
 	ElectionID    uuid.UUID

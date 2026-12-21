@@ -1,0 +1,418 @@
+package analytics
+
+import (
+	"bytes"
+	"fmt"
+	"html"
+	"math"
+	"sort"
+	"strings"
+)
+
+// ComputeFallback calculates identical analytics metrics and crisp vector SVG charts in pure Go
+// whenever the Python analytics service is unconfigured or temporarily unreachable.
+func ComputeFallback(req AnalyzeRequest) AnalyzeResponse {
+	res := AnalyzeResponse{
+		Engine: "go-fallback-svg",
+		Charts: make(map[string]ChartAsset),
+	}
+
+	if sel := req.SelectedElection; sel != nil {
+		absent := sel.Absent
+		if absent == 0 && sel.Eligible > sel.Voted {
+			absent = sel.Eligible - sel.Voted
+		}
+		turnoutPct := safePct(sel.Voted, sel.Eligible)
+		absentPct := safePct(absent, sel.Eligible)
+		res.Insights = append(res.Insights, fmt.Sprintf(
+			"Overall participation in %s reached %.1f%% (%d voted, %d absent — %.1f%%).",
+			sel.Title, turnoutPct, sel.Voted, absent, absentPct,
+		))
+
+		var closeRaces []string
+		totalValidAll := 0
+		totalAbstAll := 0
+		for _, p := range sel.Positions {
+			pi := classifyRace(p)
+			res.PositionAnalytics = append(res.PositionAnalytics, pi)
+			totalValidAll += pi.VotesCast
+			totalAbstAll += pi.Abstentions
+			if pi.Competitiveness == "Close Race" || pi.Competitiveness == "Tie" {
+				closeRaces = append(closeRaces, pi.Title)
+			}
+		}
+		if len(closeRaces) > 0 {
+			res.Insights = append(res.Insights, "Close or tied race(s) detected: "+strings.Join(closeRaces, ", ")+".")
+		}
+		if totalValidAll+totalAbstAll > 0 {
+			res.Insights = append(res.Insights, fmt.Sprintf(
+				"Explicit abstention rate across all ballot positions was %.1f%%.",
+				safePct(totalAbstAll, totalValidAll+totalAbstAll),
+			))
+		}
+
+		for _, d := range sel.Demographics {
+			abs := d.Eligible - d.Voted
+			if abs < 0 {
+				abs = 0
+			}
+			res.DemographicSummary = append(res.DemographicSummary, DemographicSummary{
+				Dimension:  d.Dimension,
+				Label:      d.Label,
+				Tag:        d.Tag,
+				Eligible:   d.Eligible,
+				Voted:      d.Voted,
+				Absent:     abs,
+				TurnoutPct: safePct(d.Voted, d.Eligible),
+			})
+		}
+		sort.Slice(res.DemographicSummary, func(i, j int) bool {
+			a, b := res.DemographicSummary[i], res.DemographicSummary[j]
+			if a.Dimension != b.Dimension {
+				return a.Dimension < b.Dimension
+			}
+			if a.TurnoutPct != b.TurnoutPct {
+				return a.TurnoutPct > b.TurnoutPct
+			}
+			return a.Label < b.Label
+		})
+
+		if len(res.DemographicSummary) >= 2 {
+			hi := res.DemographicSummary[0]
+			lo := res.DemographicSummary[0]
+			for _, d := range res.DemographicSummary {
+				if d.Eligible <= 0 {
+					continue
+				}
+				if d.TurnoutPct > hi.TurnoutPct {
+					hi = d
+				}
+				if d.TurnoutPct < lo.TurnoutPct {
+					lo = d
+				}
+			}
+			if hi.Eligible > 0 && lo.Eligible > 0 {
+				res.Insights = append(res.Insights, fmt.Sprintf(
+					"Highest demographic turnout: %s (%.1f%%); lowest: %s (%.1f%%) — a %.1f pp gap.",
+					hi.Label, hi.TurnoutPct, lo.Label, lo.TurnoutPct, round1(hi.TurnoutPct-lo.TurnoutPct),
+				))
+			}
+		}
+
+		res.Charts["participation_pie"] = svgAsset(renderParticipationPieSVG(*sel))
+		res.Charts["position_distribution"] = svgAsset(renderPositionDistributionSVG(res.PositionAnalytics))
+		res.Charts["demographic_turnout"] = svgAsset(renderDemographicTurnoutSVG(res.DemographicSummary))
+	}
+
+	if len(req.Elections) > 0 {
+		sum := 0.0
+		bestIdx := 0
+		bestRate := -1.0
+		rates := make([]float64, len(req.Elections))
+		for i, e := range req.Elections {
+			r := safePct(e.Voted, e.Eligible)
+			rates[i] = r
+			sum += r
+			if r > bestRate {
+				bestRate = r
+				bestIdx = i
+			}
+		}
+		res.InterElectionSummary = InterElectionSummary{
+			ElectionCount:  len(req.Elections),
+			AvgTurnoutPct:  round1(sum / float64(len(req.Elections))),
+			BestElection:   req.Elections[bestIdx].Title,
+			BestTurnoutPct: bestRate,
+		}
+		if len(req.Elections) >= 2 {
+			delta := round1(rates[len(rates)-1] - rates[len(rates)-2])
+			res.InterElectionSummary.LatestDeltaPP = delta
+			dir := "up"
+			if delta < 0 {
+				dir = "down"
+			}
+			res.Insights = append(res.Insights, fmt.Sprintf(
+				"Turnout moved %s %.1f pp compared to the previous election (%s).",
+				dir, math.Abs(delta), req.Elections[len(req.Elections)-2].Title,
+			))
+		}
+		res.Charts["inter_election_trend"] = svgAsset(renderInterElectionTrendSVG(req.Elections))
+		if cohortSVG := renderInterElectionCohortSVG(req.Elections); cohortSVG != "" {
+			res.Charts["inter_election_cohort"] = svgAsset(cohortSVG)
+		}
+	}
+
+	return res
+}
+
+func safePct(part, total int) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return round1(float64(part) * 100.0 / float64(total))
+}
+
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
+}
+
+func classifyRace(pos PositionInput) PositionInsight {
+	sorted := append([]CandidateInput(nil), pos.Candidates...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Votes != sorted[j].Votes {
+			return sorted[i].Votes > sorted[j].Votes
+		}
+		return sorted[i].Name < sorted[j].Name
+	})
+
+	totalValid := 0
+	for _, c := range sorted {
+		if c.Votes > 0 {
+			totalValid += c.Votes
+		}
+	}
+	totalPart := totalValid + max(0, pos.Abstentions)
+	eligible := max(pos.Eligible, totalPart+max(0, pos.Absent))
+	absent := pos.Absent
+	if eligible > totalPart && absent == 0 {
+		absent = eligible - totalPart
+	}
+	if absent < 0 {
+		absent = 0
+	}
+
+	winner := "—"
+	marginVotes := 0
+	marginPct := 0.0
+	comp := "No Votes"
+
+	switch {
+	case len(sorted) == 0:
+		comp = "No Candidates"
+	case totalValid == 0 && len(sorted) == 1:
+		comp = "Uncontested"
+	case totalValid == 0:
+		comp = "No Votes"
+	case len(sorted) == 1:
+		winner = sorted[0].Name
+		marginVotes = sorted[0].Votes
+		marginPct = 100.0
+		comp = "Uncontested"
+	default:
+		first, second := sorted[0], sorted[1]
+		marginVotes = first.Votes - second.Votes
+		marginPct = safePct(marginVotes, totalValid)
+		if marginVotes == 0 {
+			winner = fmt.Sprintf("Tie (%s / %s)", first.Name, second.Name)
+			comp = "Tie"
+		} else {
+			winner = first.Name
+			switch {
+			case marginPct < 5:
+				comp = "Close Race"
+			case marginPct < 20:
+				comp = "Clear Win"
+			default:
+				comp = "Landslide"
+			}
+		}
+	}
+
+	return PositionInsight{
+		Title:           pos.Title,
+		Category:        pos.Category,
+		RequiredLabels:  pos.RequiredLabels,
+		Eligible:        eligible,
+		VotesCast:       totalValid,
+		Abstentions:     pos.Abstentions,
+		Absent:          absent,
+		TurnoutPct:      safePct(totalPart, eligible),
+		AbstentionPct:   safePct(pos.Abstentions, totalPart),
+		Winner:          winner,
+		MarginVotes:     marginVotes,
+		MarginPct:       marginPct,
+		Competitiveness: comp,
+	}
+}
+
+func svgAsset(svg string) ChartAsset {
+	return ChartAsset{ContentType: "image/svg+xml", Data: []byte(svg)}
+}
+
+func renderParticipationPieSVG(el ElectionAnalyticsInput) string {
+	voted := max(0, el.Voted)
+	absent := max(0, el.Absent)
+	if absent == 0 && el.Eligible > voted {
+		absent = el.Eligible - voted
+	}
+	eligible := max(el.Eligible, voted+absent)
+	pct := safePct(voted, eligible)
+	circumference := 2 * math.Pi * 72
+	votedLen := circumference * pct / 100.0
+
+	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 320" width="520" height="320">`+
+		`<rect width="520" height="320" fill="#ffffff"/>`+
+		`<text x="260" y="34" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0b3d2c">Participation Breakdown (Eligible: %d)</text>`+
+		`<circle cx="260" cy="148" r="72" fill="none" stroke="#cbd5e1" stroke-width="32"/>`+
+		`<circle cx="260" cy="148" r="72" fill="none" stroke="#059669" stroke-width="32" stroke-dasharray="%.1f %.1f" transform="rotate(-90 260 148)"/>`+
+		`<text x="260" y="144" text-anchor="middle" font-family="system-ui,sans-serif" font-size="28" font-weight="700" fill="#0b3d2c">%.1f%%</text>`+
+		`<text x="260" y="168" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#4b6358">Turnout</text>`+
+		`<rect x="120" y="256" width="12" height="12" rx="2" fill="#059669"/>`+
+		`<text x="138" y="267" font-family="system-ui,sans-serif" font-size="13" fill="#12211b">Voted: %d (%.1f%%)</text>`+
+		`<rect x="120" y="280" width="12" height="12" rx="2" fill="#cbd5e1"/>`+
+		`<text x="138" y="291" font-family="system-ui,sans-serif" font-size="13" fill="#12211b">Absent: %d (%.1f%%)</text>`+
+		`</svg>`,
+		eligible, votedLen, circumference, pct, voted, pct, absent, safePct(absent, eligible),
+	)
+}
+
+func renderPositionDistributionSVG(positions []PositionInsight) string {
+	var b bytes.Buffer
+	h := max(220, 76+len(positions)*54+48)
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 %d" width="760" height="%d">`, h, h)
+	b.WriteString(`<rect width="760" height="100%" fill="#ffffff"/>`)
+	b.WriteString(`<text x="380" y="32" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0b3d2c">Per-Position Ballot Distribution (Votes, Abstentions &amp; Absent)</text>`)
+	maxTotal := 1
+	for _, p := range positions {
+		if t := p.VotesCast + p.Abstentions + p.Absent; t > maxTotal {
+			maxTotal = t
+		}
+	}
+	barX := 210.0
+	barMaxW := 490.0
+	for i, p := range positions {
+		y := 64 + i*54
+		title := p.Title
+		if len(title) > 26 {
+			title = title[:26]
+		}
+		vw := float64(p.VotesCast) / float64(maxTotal) * barMaxW
+		aw := float64(p.Abstentions) / float64(maxTotal) * barMaxW
+		abw := float64(p.Absent) / float64(maxTotal) * barMaxW
+		fmt.Fprintf(&b, `<text x="200" y="%d" text-anchor="end" font-family="system-ui,sans-serif" font-size="12.5" fill="#12211b">%s</text>`, y+19, html.EscapeString(title))
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%d" width="%.1f" height="28" fill="#0b3d2c"/>`, barX, y, vw)
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%d" width="%.1f" height="28" fill="#d97706"/>`, barX+vw, y, aw)
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%d" width="%.1f" height="28" fill="#cbd5e1"/>`, barX+vw+aw, y, abw)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%d" font-family="system-ui,sans-serif" font-size="11.5" fill="#4b6358">%d</text>`, barX+vw+aw+abw+8, y+19, p.VotesCast+p.Abstentions+p.Absent)
+	}
+	ly := h - 24
+	fmt.Fprintf(&b, `<rect x="210" y="%d" width="12" height="12" rx="2" fill="#0b3d2c"/><text x="228" y="%d" font-family="system-ui,sans-serif" font-size="12" fill="#12211b">Candidate Votes</text>`, ly, ly+10)
+	fmt.Fprintf(&b, `<rect x="355" y="%d" width="12" height="12" rx="2" fill="#d97706"/><text x="373" y="%d" font-family="system-ui,sans-serif" font-size="12" fill="#12211b">Abstentions</text>`, ly, ly+10)
+	fmt.Fprintf(&b, `<rect x="475" y="%d" width="12" height="12" rx="2" fill="#cbd5e1"/><text x="493" y="%d" font-family="system-ui,sans-serif" font-size="12" fill="#12211b">Absent</text>`, ly, ly+10)
+	b.WriteString(`</svg>`)
+	return b.String()
+}
+
+func renderDemographicTurnoutSVG(demos []DemographicSummary) string {
+	var b bytes.Buffer
+	h := max(220, 74+len(demos)*48+24)
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 %d" width="640" height="%d">`, h, h)
+	b.WriteString(`<rect width="640" height="100%" fill="#ffffff"/>`)
+	b.WriteString(`<text x="320" y="32" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0b3d2c">Turnout by Gender, PWD &amp; Group</text>`)
+	if len(demos) == 0 {
+		b.WriteString(`<text x="320" y="120" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#4b6358">No demographic tags recorded on this voter roll.</text></svg>`)
+		return b.String()
+	}
+	for i, d := range demos {
+		y := 60 + i*48
+		fill := "#10b981"
+		if d.Dimension == "Gender" {
+			fill = "#059669"
+		} else if d.Dimension == "Inclusion & Accessibility" {
+			fill = "#0b3d2c"
+		}
+		w := d.TurnoutPct / 100.0 * 320.0
+		fmt.Fprintf(&b, `<text x="190" y="%d" text-anchor="end" font-family="system-ui,sans-serif" font-size="12.5" fill="#12211b">%s</text>`, y+18, html.EscapeString(d.Label))
+		fmt.Fprintf(&b, `<rect x="200" y="%d" width="320" height="24" rx="4" fill="#eef4f0"/>`, y)
+		fmt.Fprintf(&b, `<rect x="200" y="%d" width="%.1f" height="24" rx="4" fill="%s"/>`, y, w, fill)
+		fmt.Fprintf(&b, `<text x="530" y="%d" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#12211b">%.1f%% (%d/%d)</text>`, y+17, d.TurnoutPct, d.Voted, d.Eligible)
+	}
+	b.WriteString(`</svg>`)
+	return b.String()
+}
+
+func renderInterElectionTrendSVG(elections []ElectionAnalyticsInput) string {
+	var b bytes.Buffer
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" width="760" height="320">`)
+	b.WriteString(`<rect width="760" height="320" fill="#ffffff"/>`)
+	b.WriteString(`<text x="380" y="32" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0b3d2c">Inter-Election Turnout Comparison</text>`)
+	n := len(elections)
+	slot := 620.0 / float64(max(1, n))
+	for i, e := range elections {
+		pct := safePct(e.Voted, e.Eligible)
+		cx := 70.0 + slot*float64(i) + slot/2.0
+		bh := pct / 100.0 * 190.0
+		title := e.Title
+		if len(title) > 16 {
+			title = title[:16]
+		}
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="4" fill="#059669"/>`, cx-24, 248.0-bh, 48.0, bh)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#0b3d2c">%.1f%%</text>`, cx, 240.0-bh, pct)
+		fmt.Fprintf(&b, `<text x="%.1f" y="274" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#4b6358">%s</text>`, cx, html.EscapeString(title))
+	}
+	b.WriteString(`<line x1="60" y1="248" x2="700" y2="248" stroke="#d1e2da" stroke-width="1"/>`)
+	b.WriteString(`</svg>`)
+	return b.String()
+}
+
+func renderInterElectionCohortSVG(elections []ElectionAnalyticsInput) string {
+	if len(elections) < 2 {
+		return ""
+	}
+	counts := map[string]int{}
+	labels := map[string]string{}
+	for _, e := range elections {
+		for _, d := range e.Demographics {
+			if d.Eligible > 0 {
+				counts[d.Tag]++
+				labels[d.Tag] = d.Label
+			}
+		}
+	}
+	var tags []string
+	for tag, c := range counts {
+		if c >= 2 {
+			tags = append(tags, tag)
+		}
+	}
+	sort.Strings(tags)
+	if len(tags) == 0 {
+		return ""
+	}
+	if len(tags) > 4 {
+		tags = tags[:4]
+	}
+	colors := []string{"#0b3d2c", "#059669", "#d97706", "#10b981"}
+	var b bytes.Buffer
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" width="760" height="320">`)
+	b.WriteString(`<rect width="760" height="320" fill="#ffffff"/>`)
+	b.WriteString(`<text x="380" y="32" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0b3d2c">Inter-Election Cohort Turnout Comparison</text>`)
+	slot := 620.0 / float64(len(elections))
+	bw := 44.0 / float64(len(tags))
+	if bw > 22 {
+		bw = 22
+	}
+	for i, e := range elections {
+		cx := 70.0 + slot*float64(i) + slot/2.0
+		totalW := bw * float64(len(tags))
+		for ti, tag := range tags {
+			pct := 0.0
+			for _, d := range e.Demographics {
+				if d.Tag == tag {
+					pct = safePct(d.Voted, d.Eligible)
+					break
+				}
+			}
+			bh := pct / 100.0 * 180.0
+			bx := cx - totalW/2 + float64(ti)*bw
+			fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="2" fill="%s"/>`, bx, 240.0-bh, bw-2, bh, colors[ti%len(colors)])
+		}
+		fmt.Fprintf(&b, `<text x="%.1f" y="266" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#4b6358">%s</text>`, cx, html.EscapeString(e.Title))
+	}
+	for ti, tag := range tags {
+		lx := 120 + ti*145
+		fmt.Fprintf(&b, `<rect x="%d" y="288" width="12" height="12" rx="2" fill="%s"/><text x="%d" y="299" font-family="system-ui,sans-serif" font-size="12" fill="#12211b">%s</text>`, lx, colors[ti%len(colors)], lx+18, html.EscapeString(labels[tag]))
+	}
+	b.WriteString(`</svg>`)
+	return b.String()
+}

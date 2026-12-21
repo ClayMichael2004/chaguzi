@@ -45,8 +45,11 @@ templ AdminDashboardPage(
 			</div>
 			if adminUser.Role.CanManageElections() {
 				<div class="page-actions">
-					if active != nil && active.Election.Status == domain.StatusCertified {
-						<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results.pdf") } class="cat-pill active" data-no-skeleton="1">Export Certified PDF</a>
+					if active != nil && (active.Election.Status == domain.StatusClosed || active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived) {
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/reports?election=" + active.Election.ID.String()) } class="cat-pill">Reports & Analytics</a>
+					}
+					if active != nil && (active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived) {
+						<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/reports/results.pdf") } class="cat-pill active" data-no-skeleton="1">Export Certified PDF</a>
 					}
 					<button type="button" class="nav-btn" data-modal-open="createElectionModal">New Election</button>
 				</div>
@@ -243,8 +246,9 @@ templ AdminDashboardPage(
 									@CSRFField()
 									<button type="submit" class="btn-primary btn-accent btn-inline">Count & Publish Results</button>
 								</form>
-							} else if active.Election.Status == domain.StatusCertified {
-								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results") } class="nav-btn" target="_blank" rel="noopener noreferrer">View Certified Results</a>
+							} else if active.Election.Status == domain.StatusCertified || active.Election.Status == domain.StatusArchived {
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/admin/reports?election=" + active.Election.ID.String()) } class="nav-btn">Open Reports & Analytics</a>
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results") } class="cat-pill" target="_blank" rel="noopener noreferrer">View Public Results</a>
 							}
 						}
 					</div>

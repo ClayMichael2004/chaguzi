@@ -76,7 +76,7 @@ templ VoterBallotPage(
 							<span>{ ep.Position.Title }</span>
 							<span class="hero-tag">{ ep.Position.CategoryName }</span>
 							for _, tag := range ep.Position.RequiredTags {
-								<span class="badge-tag">{ tag }</span>
+								<span class="badge-tag">{ domain.HumanRestrictionLabel(tag) }</span>
 							}
 						</div>
 						<span class="section-status">Pick 1</span>

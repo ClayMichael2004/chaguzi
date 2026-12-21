@@ -47,6 +47,8 @@ type Config struct {
 	MaxInFlightRequests int
 	VoterIPRateLimit    int64
 	AllowedHosts        []string
+	AnalyticsURL        string
+	AnalyticsAPISecret  string
 }
 
 // Load reads configuration from environment variables (and an optional .env file) and validates required security parameters.
@@ -164,6 +166,8 @@ func Load() (*Config, error) {
 		MaxInFlightRequests: maxInFlight,
 		VoterIPRateLimit:    voterIPLimit,
 		AllowedHosts:        allowedHosts,
+		AnalyticsURL:        strings.TrimRight(os.Getenv("ANALYTICS_URL"), "/"),
+		AnalyticsAPISecret:  strings.TrimSpace(os.Getenv("ANALYTICS_API_SECRET")),
 	}
 
 	if cfg.EmailProvider == "resend" && cfg.ResendAPIKey == "" {

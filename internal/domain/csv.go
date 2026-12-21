@@ -75,6 +75,7 @@ func ParseVoterRollCSV(r io.Reader, pepper []byte) ([]ParsedVoterRow, error) {
 	}
 
 	emailIdx, nameIdx, tagsIdx := 0, 1, 2
+	genderIdx, pwdIdx, facultyIdx, yearIdx := -1, -1, -1, -1
 	startRow := 0
 
 	firstCol := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(records[0][0], "\xef\xbb\xbf")))
@@ -90,6 +91,14 @@ func ParseVoterRollCSV(r io.Reader, pepper []byte) ([]ParsedVoterRow, error) {
 				nameIdx = idx
 			case "tags", "groups", "eligibility_tags":
 				tagsIdx = idx
+			case "gender", "sex":
+				genderIdx = idx
+			case "pwd", "disability", "is_pwd":
+				pwdIdx = idx
+			case "faculty", "department", "school", "dept":
+				facultyIdx = idx
+			case "year", "cohort", "class_year":
+				yearIdx = idx
 			}
 		}
 		if emailIdx == -1 {
@@ -114,10 +123,29 @@ func ParseVoterRollCSV(r io.Reader, pepper []byte) ([]ParsedVoterRow, error) {
 		if nameIdx >= 0 && nameIdx < len(row) {
 			fullName = strings.TrimSpace(row[nameIdx])
 		}
-		var tags []string
+		extraRaw := ""
 		if tagsIdx >= 0 && tagsIdx < len(row) {
-			tags = ParseTags(row[tagsIdx])
+			extraRaw = row[tagsIdx]
 		}
+		genderRaw := ""
+		if genderIdx >= 0 && genderIdx < len(row) {
+			genderRaw = row[genderIdx]
+		}
+		isPWD := false
+		if pwdIdx >= 0 && pwdIdx < len(row) {
+			isPWD = NormalizeBoolFlag(row[pwdIdx])
+		}
+		if facultyIdx >= 0 && facultyIdx < len(row) {
+			if fSlug := SlugifyTagValue(row[facultyIdx]); fSlug != "" {
+				extraRaw += ",faculty:" + fSlug
+			}
+		}
+		if yearIdx >= 0 && yearIdx < len(row) {
+			if ySlug := SlugifyTagValue(row[yearIdx]); ySlug != "" {
+				extraRaw += ",year:" + ySlug
+			}
+		}
+		tags := MergeDemographicTags(genderRaw, isPWD, extraRaw)
 		byEmail[email] = ParsedVoterRow{
 			Email:     email,
 			EmailHash: crypto.HashIdentifier(pepper, email),

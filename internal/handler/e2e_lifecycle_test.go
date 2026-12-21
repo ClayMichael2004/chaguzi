@@ -492,7 +492,7 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 	}
 	elBase := srv.URL + "/o/" + orgSlug + "/admin/elections/" + election.ID.String()
 
-	// 6. Create 2 Categories & 2 Positions (President open, Engineering Rep tag-restricted)
+	// 6. Create 2 Categories & 3 Positions (President open, Engineering Rep tag-restricted, Ladies Rep female-only)
 	_, builderHTML := mustGetBody(t, adminClient, elBase+"/builder")
 	csrf = extractCSRF(t, builderHTML)
 	_, builderHTML = postFormCSRF(t, adminClient, elBase+"/categories", csrf, url.Values{
@@ -524,16 +524,25 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		"required_tags": {"engineering"},
 		"allow_abstain": {"1"},
 	})
+	_, _ = postFormCSRF(t, adminClient, elBase+"/positions", csrf, url.Values{
+		"category_id":        {execCatID},
+		"title":              {"Ladies Representative"},
+		"gender_restriction": {"female"},
+		"allow_abstain":      {"1"},
+	})
 	positions, err := ballotConfigStore.ListPositions(ctx, tenant.ID, election.ID)
-	if err != nil || len(positions) != 2 {
-		t.Fatalf("expected 2 positions, got len=%d err=%v", len(positions), err)
+	if err != nil || len(positions) != 3 {
+		t.Fatalf("expected 3 positions, got len=%d err=%v", len(positions), err)
 	}
-	var presPosID, engPosID string
+	var presPosID, engPosID, ladiesPosID string
 	for _, p := range positions {
-		if p.Title == "President" {
+		switch p.Title {
+		case "President":
 			presPosID = p.ID.String()
-		} else {
+		case "Engineering Representative":
 			engPosID = p.ID.String()
+		case "Ladies Representative":
+			ladiesPosID = p.ID.String()
 		}
 	}
 
@@ -563,24 +572,34 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		"motto":       "Better labs",
 	}, "", "", nil)
 
+	_, _ = postMultipartCSRF(t, adminClient, elBase+"/candidates", csrf, map[string]string{
+		"position_id": ladiesPosID,
+		"full_name":   "Ladies Candidate",
+		"department":  "Medicine",
+		"motto":       "Equal voice",
+	}, "", "", nil)
+
 	cands, err := ballotConfigStore.ListCandidates(ctx, tenant.ID, election.ID)
 	if err != nil {
 		t.Fatalf("list candidates: %v", err)
 	}
-	if len(cands) != 2 {
-		t.Fatalf("expected exactly 2 candidates (SVG rejected), got %d", len(cands))
+	if len(cands) != 3 {
+		t.Fatalf("expected exactly 3 candidates (SVG rejected), got %d", len(cands))
 	}
-	var candAID, engCandID, candAPhotoKey string
+	var candAID, engCandID, ladiesCandID, candAPhotoKey string
 	for _, c := range cands {
 		if c.FullName == "Candidate A" {
 			candAID = c.ID.String()
 			candAPhotoKey = c.PhotoKey
 		} else if c.FullName == "Engineering Candidate" {
 			engCandID = c.ID.String()
+		} else if c.FullName == "Ladies Candidate" {
+			ladiesCandID = c.ID.String()
 		} else {
 			t.Fatalf("unexpected candidate created: %s", c.FullName)
 		}
 	}
+	_ = ladiesCandID
 	if candAPhotoKey == "" {
 		t.Fatal("expected Candidate A PNG photo key to be saved")
 	}
@@ -589,12 +608,12 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		t.Fatalf("expected uploaded PNG served 200 with nosniff, got status=%d nosniff=%q", mediaResp.StatusCode, mediaResp.Header.Get("X-Content-Type-Options"))
 	}
 
-	// 8. Import Voter Roll CSV (Alice with engineering tag + formula-injection name) + single voter Bob (SMS, no engineering tag)
+	// 8. Import Voter Roll CSV (Alice: Female, PWD, engineering + formula-injection name) + single voter Bob (Male, SMS)
 	aliceEmail := "alice-" + suffix + "@e2e.ac.ke"
 	bobEmail := "bob-" + suffix + "@e2e.ac.ke"
-	csvData := "email,full_name,tags\n" +
-		aliceEmail + ",Alice Mwangi,engineering\n" +
-		"formula-" + suffix + "@e2e.ac.ke,\"=SUM(1,2)\",general\n"
+	csvData := "email,full_name,gender,pwd,tags\n" +
+		aliceEmail + ",Alice Mwangi,Female,yes,engineering\n" +
+		"formula-" + suffix + "@e2e.ac.ke,\"=SUM(1,2)\",Female,no,general\n"
 
 	_, votersPageHTML := mustGetBody(t, adminClient, elBase+"/voters")
 	csrf = extractCSRF(t, votersPageHTML)
@@ -602,6 +621,7 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 	_, _ = postFormCSRF(t, adminClient, elBase+"/voters", csrf, url.Values{
 		"email":     {bobEmail},
 		"full_name": {"Bob Otieno"},
+		"gender":    {"male"},
 		"tags":      {""},
 	})
 
@@ -611,7 +631,7 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		"position_id": presPosID,
 		"full_name":   "Illegal Late Candidate",
 	}, "", "", nil)
-	if candsAfterLock, _ := ballotConfigStore.ListCandidates(ctx, tenant.ID, election.ID); len(candsAfterLock) != 2 {
+	if candsAfterLock, _ := ballotConfigStore.ListCandidates(ctx, tenant.ID, election.ID); len(candsAfterLock) != 3 {
 		t.Fatalf("expected LOCKED election to reject new candidate, got %d", len(candsAfterLock))
 	}
 	_, _ = postFormCSRF(t, adminClient, elBase+"/open", csrf, nil)
@@ -655,13 +675,14 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 	_, aBallotHTML := postFormCSRF(t, aliceClient, portalURL+"/verify-otp", aliceCSRF, url.Values{
 		"otp_code": {aliceOTP},
 	})
-	if !strings.Contains(aBallotHTML, "President") || !strings.Contains(aBallotHTML, "Engineering Representative") {
-		t.Fatal("expected Alice (engineering tag) to see BOTH President and Engineering Representative")
+	if !strings.Contains(aBallotHTML, "President") || !strings.Contains(aBallotHTML, "Engineering Representative") || !strings.Contains(aBallotHTML, "Ladies Representative") {
+		t.Fatal("expected Alice (female + engineering tag) to see President, Engineering Representative, and Ladies Representative")
 	}
 	aliceBallotCSRF := extractCSRF(t, aBallotHTML)
 	electionPub := extractUUIDByLabel(t, aBallotHTML, `data-election-pub="([^"]+)"`)
 	presMod := extractUUIDByLabel(t, aBallotHTML, `data-position-id="`+presPosID+`"[^>]*data-rsa-modulus="([^"]+)"`)
 	engMod := extractUUIDByLabel(t, aBallotHTML, `data-position-id="`+engPosID+`"[^>]*data-rsa-modulus="([^"]+)"`)
+	ladiesMod := extractUUIDByLabel(t, aBallotHTML, `data-position-id="`+ladiesPosID+`"[^>]*data-rsa-modulus="([^"]+)"`)
 
 	aliceItems := runNodeBlindAndSeal(t, repoRoot, nodeBlindReq{
 		ElectionPub: electionPub,
@@ -674,6 +695,7 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		}{
 			{PositionID: presPosID, ModulusB64: presMod, CandidateID: candAID},
 			{PositionID: engPosID, ModulusB64: engMod, CandidateID: engCandID},
+			{PositionID: ladiesPosID, ModulusB64: ladiesMod, CandidateID: ladiesCandID},
 		},
 	})
 
@@ -699,6 +721,7 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		"items": []map[string]string{
 			{"position_id": aliceItems[0].PositionID, "blinded_msg": aliceItems[0].BlindedMsgB64},
 			{"position_id": aliceItems[1].PositionID, "blinded_msg": aliceItems[1].BlindedMsgB64},
+			{"position_id": aliceItems[2].PositionID, "blinded_msg": aliceItems[2].BlindedMsgB64},
 		},
 	}
 	status, issueResp1, raw1 := postJSON(aliceClient, portalURL+"/ballot/issue-tokens", map[string]string{"X-CSRF-Token": aliceBallotCSRF}, issuePayload)
@@ -813,10 +836,16 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 	_, bBallotHTML := postFormCSRF(t, bobClient, portalURL+"/verify-otp", bobCSRF, url.Values{
 		"otp_code": {bobSMSOTP},
 	})
-	if !strings.Contains(bBallotHTML, "President") || strings.Contains(bBallotHTML, "Engineering Representative") {
-		t.Fatal("expected Bob (no engineering tag) to see ONLY President and NOT Engineering Representative")
+	if !strings.Contains(bBallotHTML, "President") || strings.Contains(bBallotHTML, "Engineering Representative") || strings.Contains(bBallotHTML, "Ladies Representative") {
+		t.Fatal("expected Bob (male, no engineering tag) to see ONLY President and NOT Engineering/Ladies Representative")
 	}
 	bobBallotCSRF := extractCSRF(t, bBallotHTML)
+	// Bob (male) attempting to request a blind token for Ladies Representative MUST be blocked
+	if badTokStatus, _, _ := postJSON(bobClient, portalURL+"/ballot/issue-tokens", map[string]string{"X-CSRF-Token": bobBallotCSRF}, map[string]any{
+		"items": []map[string]string{{"position_id": ladiesPosID, "blinded_msg": aliceItems[2].BlindedMsgB64}},
+	}); badTokStatus == 200 {
+		t.Fatal("SECURITY FAILURE: male voter obtained blind token for Ladies Representative")
+	}
 	bobItems := runNodeBlindAndSeal(t, repoRoot, nodeBlindReq{
 		ElectionPub: electionPub,
 		ElectionID:  election.ID.String(),
@@ -860,13 +889,13 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 
 	_, _ = postFormCSRF(t, adminClient, elBase+"/certify", csrf, nil)
 
-	// 14. Verify Official Results HTML, PDF (raw, not gzipped), formula-neutralized Turnout CSV & Audit Chain
+	// 14. Verify Public Results HTML (view-only, NO PDF/CSV links), Public export 403 block, and Admin Reports & Downloads
 	resResp, resHTML := mustGetBody(t, srv.Client(), portalURL+"/results")
 	if resResp.StatusCode != 200 {
 		t.Fatalf("expected results page 200, got %d", resResp.StatusCode)
 	}
-	if !strings.Contains(resHTML, "Candidate A") || !strings.Contains(resHTML, "Engineering Candidate") {
-		t.Fatal("expected both winners in certified results HTML")
+	if !strings.Contains(resHTML, "Candidate A") || !strings.Contains(resHTML, "Engineering Candidate") || !strings.Contains(resHTML, "Ladies Candidate") {
+		t.Fatal("expected all three winners in certified results HTML")
 	}
 	if !strings.Contains(resHTML, "Abstentions: 1") {
 		t.Fatal("expected 1 abstention shown on certified results HTML")
@@ -874,17 +903,37 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 	if !strings.Contains(resHTML, "Did Not Vote (Absent)") {
 		t.Fatal("expected Did Not Vote (Absent) accounting shown on certified results HTML")
 	}
+	if strings.Contains(resHTML, "results.pdf") || strings.Contains(resHTML, "turnout.csv") {
+		t.Fatal("SECURITY FAILURE: public results page exposed PDF/CSV download links")
+	}
 
-	pdfReq, _ := http.NewRequest(http.MethodGet, portalURL+"/results.pdf", nil)
+	for _, pubBlocked := range []string{portalURL + "/results.pdf", portalURL + "/turnout.csv"} {
+		bResp, _ := mustGetBody(t, srv.Client(), pubBlocked)
+		if bResp.StatusCode != http.StatusForbidden {
+			t.Fatalf("SECURITY FAILURE: expected public %s to return 403 Forbidden, got %d", pubBlocked, bResp.StatusCode)
+		}
+	}
+
+	// Admin Reports page & chart endpoint
+	repResp, repHTML := mustGetBody(t, adminClient, srv.URL+"/o/"+orgSlug+"/admin/reports?election="+election.ID.String())
+	if repResp.StatusCode != 200 || !strings.Contains(repHTML, "Female") || !strings.Contains(repHTML, "PWD") {
+		t.Fatalf("expected admin reports page 200 with Female and PWD breakdown, got %d", repResp.StatusCode)
+	}
+	chartResp, _ := mustGetBody(t, adminClient, srv.URL+"/o/"+orgSlug+"/admin/reports/chart/participation_pie?election="+election.ID.String())
+	if chartResp.StatusCode != 200 {
+		t.Fatalf("expected admin report chart 200, got %d", chartResp.StatusCode)
+	}
+
+	pdfReq, _ := http.NewRequest(http.MethodGet, elBase+"/reports/results.pdf", nil)
 	pdfReq.Header.Set("Accept-Encoding", "gzip")
-	pdfResp, err := srv.Client().Do(pdfReq)
+	pdfResp, err := adminClient.Do(pdfReq)
 	if err != nil {
-		t.Fatalf("GET results.pdf failed: %v", err)
+		t.Fatalf("GET admin results.pdf failed: %v", err)
 	}
 	pdfBytes, _ := io.ReadAll(pdfResp.Body)
 	_ = pdfResp.Body.Close()
 	if pdfResp.StatusCode != 200 || !strings.Contains(pdfResp.Header.Get("Content-Type"), "application/pdf") {
-		t.Fatalf("expected valid PDF response, got status=%d ct=%q", pdfResp.StatusCode, pdfResp.Header.Get("Content-Type"))
+		t.Fatalf("expected valid admin PDF response, got status=%d ct=%q", pdfResp.StatusCode, pdfResp.Header.Get("Content-Type"))
 	}
 	if pdfResp.Header.Get("Content-Encoding") != "" {
 		t.Fatalf("expected PDF response to NOT be gzipped, got %q", pdfResp.Header.Get("Content-Encoding"))
@@ -893,15 +942,23 @@ func TestFullEndToEndElectionLifecycle(t *testing.T) {
 		t.Fatalf("expected PDF magic header %%PDF-, got %q", string(pdfBytes[:min(8, len(pdfBytes))]))
 	}
 
-	csvResp, csvBody := mustGetBody(t, srv.Client(), portalURL+"/turnout.csv")
+	csvResp, csvBody := mustGetBody(t, adminClient, elBase+"/reports/turnout.csv")
 	if csvResp.StatusCode != 200 {
-		t.Fatalf("expected turnout.csv 200, got %d", csvResp.StatusCode)
+		t.Fatalf("expected admin turnout.csv 200, got %d", csvResp.StatusCode)
 	}
 	if !strings.Contains(csvBody, "Alice Mwangi") || !strings.Contains(csvBody, "Bob Otieno") {
 		t.Fatalf("expected Alice and Bob in turnout CSV, got:\n%s", csvBody)
 	}
+	if !strings.Contains(csvBody, "Female") || !strings.Contains(csvBody, "Male") {
+		t.Fatalf("expected gender column values in admin turnout CSV, got:\n%s", csvBody)
+	}
 	if !strings.Contains(csvBody, "'=SUM(1,2)") {
 		t.Fatalf("expected formula-injection name to be neutralized as '=SUM(1,2), got:\n%s", csvBody)
+	}
+
+	demoResp, demoBody := mustGetBody(t, adminClient, elBase+"/reports/demographics.csv")
+	if demoResp.StatusCode != 200 || !strings.Contains(demoBody, "gender:female") || !strings.Contains(demoBody, "group:pwd") {
+		t.Fatalf("expected admin demographics.csv 200 with gender:female and group:pwd, got status=%d body=%s", demoResp.StatusCode, demoBody)
 	}
 
 	auditResp, auditHTML := mustGetBody(t, adminClient, srv.URL+"/o/"+orgSlug+"/admin/audit")

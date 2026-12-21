@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ClayMichael2004/chaguzi/internal/analytics"
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
 	"github.com/ClayMichael2004/chaguzi/internal/config"
 	"github.com/ClayMichael2004/chaguzi/internal/db"
@@ -145,6 +146,7 @@ func main() {
 		TallyStore:    store.NewTallyStore(pool),
 		AuditStore:    store.NewAuditStore(pool),
 		PurgeService:  purgeSvc,
+		Analytics:     analytics.NewClient(cfg.AnalyticsURL, cfg.AnalyticsAPISecret),
 	})
 
 	srv := &http.Server{
