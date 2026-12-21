@@ -114,6 +114,12 @@ func TestTemplatesEscapeXSSPayloads(t *testing.T) {
 		t.Fatalf("render OrgVoterHubPage failed: %v", err)
 	}
 	assertSafe("OrgVoterHubPage", buf.String())
+
+	buf.Reset()
+	if err := ErrorPage(hubMeta, 500, "Error "+xssScript, "Msg "+xssAttr, "req-"+xssScript, "/"+xssAttr, "Back "+xssScript).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render ErrorPage failed: %v", err)
+	}
+	assertSafe("ErrorPage", buf.String())
 }
 
 func TestTemplatesHaveZeroInlineJSZeroInlineStyleNoTemplRawAndNoPulseAnimation(t *testing.T) {

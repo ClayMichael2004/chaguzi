@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -72,7 +73,8 @@ func (h *VoterHandler) OrgHub(w http.ResponseWriter, r *http.Request) {
 	}
 	all, err := h.elections.ListElections(r.Context(), tenant.ID)
 	if err != nil {
-		http.Error(w, "Unable to load organization elections", http.StatusInternalServerError)
+		slog.Error("org_hub_list_elections_failed", "request_id", middleware.GetRequestID(r.Context()), "tenant_id", tenant.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Elections", "We could not load elections right now. Please refresh or try again shortly.")
 		return
 	}
 	var openEls, upcomingEls, certifiedEls []domain.Election
@@ -97,8 +99,18 @@ func (h *VoterHandler) Portal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	positions, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
-	candidates, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	positions, err := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("portal_list_positions_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Ballot Details", "We could not load election positions right now. Please refresh in a moment.")
+		return
+	}
+	candidates, err := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("portal_list_candidates_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Candidates", "We could not load candidate profiles right now. Please refresh in a moment.")
+		return
+	}
 	byPos := make(map[uuid.UUID][]domain.Candidate)
 	for _, c := range candidates {
 		byPos[c.PositionID] = append(byPos[c.PositionID], c)
@@ -374,7 +386,7 @@ func (h *VoterHandler) resolveTenantAndElection(w http.ResponseWriter, r *http.R
 	slug := strings.ToLower(strings.TrimSpace(r.PathValue("electionSlug")))
 	el, err := h.elections.GetElectionBySlug(r.Context(), tenant.ID, slug)
 	if err != nil {
-		http.NotFound(w, r)
+		renderError(w, r, http.StatusNotFound, "Election Not Found", "This election link could not be found. Check with your organization administrator for the correct voting link.")
 		return domain.Tenant{}, domain.Election{}, false
 	}
 	return tenant, el, true

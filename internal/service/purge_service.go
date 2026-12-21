@@ -2,7 +2,8 @@ package service
 
 import (
 	"context"
-	"log"
+	"log/slog"
+	"runtime/debug"
 	"time"
 )
 
@@ -43,12 +44,25 @@ func (s *PurgeService) RunOnce(ctx context.Context) (int, error) {
 	}
 	if s.sessionCleaner != nil {
 		if n, sErr := s.sessionCleaner.CleanupExpiredSessions(ctx, now); sErr != nil {
-			log.Printf("[purge] expired session cleanup error: %v", sErr)
+			slog.Error("expired_session_cleanup_failed", "err", sErr)
 		} else if n > 0 {
-			log.Printf("[purge] removed %d expired admin session(s)", n)
+			slog.Info("expired_sessions_cleaned", "count", n)
 		}
 	}
 	return purged, nil
+}
+
+func (s *PurgeService) runSafe(ctx context.Context) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			slog.Error("purge_worker_panic_recovered", "panic", rec, "stack", string(debug.Stack()))
+		}
+	}()
+	if n, err := s.RunOnce(ctx); err != nil {
+		slog.Error("pii_retention_sweep_failed", "err", err)
+	} else if n > 0 {
+		slog.Info("pii_retention_sweep_completed", "elections_purged", n)
+	}
 }
 
 // Start runs periodic PII retention purges and session cleanup until ctx is canceled.
@@ -60,11 +74,7 @@ func (s *PurgeService) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if n, err := s.RunOnce(ctx); err != nil {
-				log.Printf("[purge] retention sweep error: %v", err)
-			} else if n > 0 {
-				log.Printf("[purge] erased voter PII for %d certified election(s)", n)
-			}
+			s.runSafe(ctx)
 		}
 	}
 }

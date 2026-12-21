@@ -45,7 +45,7 @@ func (h *PublicHandler) SetRateLimiter(rl *cache.RateLimiter, trustProxy bool) {
 
 func (h *PublicHandler) Landing(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
-		http.NotFound(w, r)
+		renderError(w, r, http.StatusNotFound, "Page Not Found", "The page you requested does not exist. Check the address and try again.")
 		return
 	}
 	fType, fMsg := consumeFlash(w, r, h.cookieSecure)

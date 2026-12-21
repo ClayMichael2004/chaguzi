@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -17,11 +20,68 @@ import (
 
 const flashCookieName = "chaguzi_flash"
 
+// render buffers template output before writing headers so a template error never sends
+// a half-rendered 200 OK page silently.
 func render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
+	var buf bytes.Buffer
+	if err := c.Render(r.Context(), &buf); err != nil {
+		slog.Error("template_render_failed",
+			"request_id", middleware.GetRequestID(r.Context()),
+			"method", r.Method,
+			"path", r.URL.Path,
+			"err", err,
+		)
+		renderError(w, r, http.StatusInternalServerError, "Page Render Error", "We could not display this page cleanly. Please refresh or share the reference code below.")
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = c.Render(r.Context(), w)
+	_, _ = w.Write(buf.Bytes())
+}
+
+// renderError renders a branded HTML error page (or structured JSON for API endpoints)
+// with the correlation request ID and zero stack/internal error leakage.
+func renderError(w http.ResponseWriter, r *http.Request, status int, title, message string) {
+	reqID := middleware.GetRequestID(r.Context())
+	w.Header().Set("Cache-Control", "no-store")
+
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	isJSON := strings.Contains(accept, "application/json") ||
+		strings.Contains(r.URL.Path, "/ballot/issue-tokens") ||
+		strings.Contains(r.URL.Path, "/ballot/cast") ||
+		r.URL.Path == "/readyz"
+
+	if isJSON {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"error":      message,
+			"request_id": reqID,
+		})
+		return
+	}
+
+	backHref := "/"
+	backLabel := "Return to Home"
+	if slug := strings.TrimSpace(r.PathValue("orgSlug")); slug != "" {
+		backHref = "/o/" + slug
+		backLabel = "Back to Portal"
+	}
+	meta := templates.PageMeta{
+		Title:    title + " — Chaguzi",
+		Subtitle: "Institutional E-Voting",
+	}
+	var buf bytes.Buffer
+	if err := templates.ErrorPage(meta, status, title, message, reqID, backHref, backLabel).Render(r.Context(), &buf); err != nil {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(title + ": " + message))
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(buf.Bytes())
 }
 
 func setFlash(w http.ResponseWriter, kind, msg string, secure bool) {
@@ -167,7 +227,7 @@ type AuditAppender interface {
 func mustTenant(w http.ResponseWriter, r *http.Request) (domain.Tenant, bool) {
 	t, ok := middleware.CurrentTenant(r.Context())
 	if !ok {
-		http.NotFound(w, r)
+		renderError(w, r, http.StatusNotFound, "Organization Not Found", "We could not find an organization matching this address. Double-check the link and try again.")
 		return domain.Tenant{}, false
 	}
 	return t, true

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -102,10 +103,30 @@ func (h *AdminBallotHandler) BuilderPage(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
-	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
-	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
-	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+	cats, err := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("builder_list_categories_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Categories", "Please refresh and try again.")
+		return
+	}
+	pos, err := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("builder_list_positions_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Positions", "Please refresh and try again.")
+		return
+	}
+	cands, err := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("builder_list_candidates_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Ballot Summary", "Please refresh and try again.")
+		return
+	}
+	eligCount, _, err := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("builder_count_turnout_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Voter Count", "Please refresh and try again.")
+		return
+	}
 
 	counts := templates.SetupCounts{
 		Categories: len(cats),
@@ -123,10 +144,30 @@ func (h *AdminBallotHandler) CandidatesPage(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
-	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
-	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
-	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+	cats, err := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("candidates_list_categories_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Categories", "Please refresh and try again.")
+		return
+	}
+	pos, err := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("candidates_list_positions_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Positions", "Please refresh and try again.")
+		return
+	}
+	cands, err := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("candidates_list_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Candidates", "Please refresh and try again.")
+		return
+	}
+	eligCount, _, err := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("candidates_count_turnout_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Voter Count", "Please refresh and try again.")
+		return
+	}
 
 	counts := templates.SetupCounts{
 		Categories: len(cats),
@@ -144,11 +185,36 @@ func (h *AdminBallotHandler) VotersPage(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	cats, _ := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
-	pos, _ := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
-	cands, _ := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
-	voters, _ := h.voters.ListVoters(r.Context(), tenant.ID, el.ID, 500)
-	eligCount, _, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+	cats, err := h.ballot.ListCategories(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("voters_list_categories_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Categories", "Please refresh and try again.")
+		return
+	}
+	pos, err := h.ballot.ListPositions(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("voters_list_positions_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Positions", "Please refresh and try again.")
+		return
+	}
+	cands, err := h.ballot.ListCandidates(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("voters_list_candidates_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Ballot Summary", "Please refresh and try again.")
+		return
+	}
+	voters, err := h.voters.ListVoters(r.Context(), tenant.ID, el.ID, 500)
+	if err != nil {
+		slog.Error("voters_list_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Voter List", "Please refresh and try again.")
+		return
+	}
+	eligCount, _, err := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+	if err != nil {
+		slog.Error("voters_count_turnout_failed", "request_id", middleware.GetRequestID(r.Context()), "election_id", el.ID, "err", err)
+		renderError(w, r, http.StatusInternalServerError, "Unable to Load Voter Count", "Please refresh and try again.")
+		return
+	}
 
 	counts := templates.SetupCounts{
 		Categories: len(cats),

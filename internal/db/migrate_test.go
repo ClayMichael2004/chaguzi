@@ -18,6 +18,7 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 		"005_domain_only_voter_insert.sql",
 		"006_tallies_abstain_unique.sql",
 		"007_backend_qa_indexes.sql",
+		"008_security_guards_hardening.sql",
 	}
 	if len(migrations) != len(expected) {
 		t.Fatalf("expected %d migrations, got %d", len(expected), len(migrations))
@@ -47,5 +48,17 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 
 	if !strings.Contains(migrations[5].SQL, "UNIQUE NULLS NOT DISTINCT") {
 		t.Fatalf("006_tallies_abstain_unique.sql missing UNIQUE NULLS NOT DISTINCT")
+	}
+
+	secSQL := migrations[7].SQL
+	for _, mustHave := range []string{
+		"trg_ballots_open_only",
+		"trg_tallies_closed_only",
+		"trg_manifests_closed_only",
+		"trg_position_keys_no_restore",
+	} {
+		if !strings.Contains(secSQL, mustHave) {
+			t.Fatalf("008_security_guards_hardening.sql missing %q", mustHave)
+		}
 	}
 }

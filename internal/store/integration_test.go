@@ -82,7 +82,15 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		t.Fatal("expected DB trigger to block category creation after DRAFT")
 	}
 
-	// Ballot append-only check
+	// Ballot insert MUST fail while LOCKED (trg_ballots_open_only)
+	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "early-" + suffix, SealedPayload: []byte("cipher")}}); err == nil {
+		t.Fatal("expected DB trigger to block ballot INSERT while LOCKED")
+	}
+
+	// Open election -> insert valid ballot -> verify append-only DELETE block
+	if err := es.TransitionOpen(ctx, t1.ID, e1.ID); err != nil {
+		t.Fatalf("open election: %v", err)
+	}
 	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher")}}); err != nil {
 		t.Fatalf("insert ballot: %v", err)
 	}
@@ -91,6 +99,37 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		return err
 	}); err == nil {
 		t.Fatal("expected DB trigger to block DELETE FROM ballots")
+	}
+
+	// Duplicate ballot token MUST be rejected by batched InsertBallots while OPEN
+	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher2")}}); err == nil {
+		t.Fatal("expected duplicate ballot token error from batched InsertBallots")
+	}
+
+	// Save position key, wipe it on close, and verify DB blocks restoring destroyed private key
+	tkStore := NewTokenStore(pool)
+	if err := tkStore.SavePositionKey(ctx, domain.PositionKey{
+		TenantID: t1.ID, ElectionID: e1.ID, PositionID: pos.ID,
+		RSAPublicDER: []byte("pub"), RSAPrivateEnc: []byte("priv"),
+	}); err != nil {
+		t.Fatalf("save position key: %v", err)
+	}
+	if err := tkStore.DestroyPositionSigningKeys(ctx, t1.ID, e1.ID); err != nil {
+		t.Fatalf("destroy position keys: %v", err)
+	}
+	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE position_keys SET rsa_private_enc = $1, destroyed_at = NULL WHERE position_id = $2`, []byte("restored"), pos.ID)
+		return err
+	}); err == nil {
+		t.Fatal("expected DB trigger to block restoring destroyed blind-signing private key")
+	}
+
+	// Close election -> late ballot INSERT MUST fail
+	if err := es.TransitionClosed(ctx, t1.ID, e1.ID); err != nil {
+		t.Fatalf("close election: %v", err)
+	}
+	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "late-" + suffix, SealedPayload: []byte("cipher")}}); err == nil {
+		t.Fatal("expected DB trigger to block ballot INSERT while CLOSED")
 	}
 
 	// Audit log append-only check
@@ -102,7 +141,7 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		t.Fatal("expected DB trigger to block UPDATE on audit_logs")
 	}
 
-	// Abstain tally (candidate_id IS NULL) upsert deduplication check
+	// Abstain tally (candidate_id IS NULL) upsert deduplication check while CLOSED
 	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
 		upsertSQL := `
 			INSERT INTO tallies (tenant_id, election_id, position_id, candidate_id, vote_count)
@@ -132,9 +171,15 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		t.Fatalf("abstain tally upsert verification failed: %v", err)
 	}
 
-	// Duplicate ballot token MUST be rejected by batched InsertBallots
-	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher2")}}); err == nil {
-		t.Fatal("expected duplicate ballot token error from batched InsertBallots")
+	// Certify election -> mutating tallies after CERTIFIED MUST be blocked by DB trigger
+	if err := es.TransitionCertified(ctx, t1.ID, e1.ID); err != nil {
+		t.Fatalf("certify election: %v", err)
+	}
+	if err := pool.WithTenantTx(ctx, t1.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE tallies SET vote_count = 999 WHERE election_id = $1`, e1.ID)
+		return err
+	}); err == nil {
+		t.Fatal("expected DB trigger to block tally mutation after CERTIFIED")
 	}
 
 	// Batched UpsertRoll + single-query CountTurnoutByTenant
