@@ -5,6 +5,7 @@ import (
 	crand "crypto/rand"
 	"encoding/json"
 	"errors"
+	"log"
 	"math/big"
 	"strings"
 	"time"
@@ -186,21 +187,26 @@ func (s *VotingService) RequestVoterOTP(
 		return "", err
 	}
 
-	_ = s.mailer.SendOTP(ctx, mailer.OTPMessage{
+	if err := s.mailer.SendOTP(ctx, mailer.OTPMessage{
 		To:        email,
 		OrgName:   tenant.Name,
 		Purpose:   election.Title + " Verification Code",
 		Code:      code,
 		ExpiresIn: "10 minutes",
-	})
+	}); err != nil {
+		// Preserve anti-enumeration response while surfacing sanitized delivery failure in logs.
+		log.Printf("[otp] email delivery failed for election %s: %v", election.ID, err)
+	}
 	if phone != "" && s.sms != nil {
-		_ = s.sms.SendOTPSMS(ctx, mailer.SMSMessage{
+		if err := s.sms.SendOTPSMS(ctx, mailer.SMSMessage{
 			To:        phone,
 			OrgName:   tenant.Name,
 			Purpose:   election.Title + " Verification Code",
 			Code:      code,
 			ExpiresIn: "10 minutes",
-		})
+		}); err != nil {
+			log.Printf("[otp] sms delivery failed for election %s: %v", election.ID, err)
+		}
 	}
 	return challengeID, nil
 }

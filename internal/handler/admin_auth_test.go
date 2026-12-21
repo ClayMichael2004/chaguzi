@@ -78,7 +78,7 @@ func (m *memAdminUserRepo) CreateInvitation(_ context.Context, tenantID uuid.UUI
 	return domain.OrgInvitation{ID: uuid.New(), TenantID: tenantID, Email: email, Role: role, TokenHash: tokenHash, ExpiresAt: expiresAt}, nil
 }
 
-func (m *memAdminUserRepo) AcceptInvitation(_ context.Context, tokenHash, fullName, passwordHash string) (domain.OrgUser, error) {
+func (m *memAdminUserRepo) AcceptInvitation(_ context.Context, _ uuid.UUID, tokenHash, fullName, passwordHash string) (domain.OrgUser, error) {
 	return domain.OrgUser{}, store.ErrNotFound
 }
 
@@ -93,6 +93,15 @@ func (m *memAdminUserRepo) CreateAdminSession(_ context.Context, tenantID, userI
 
 func (m *memAdminUserRepo) DeleteAdminSession(_ context.Context, _ uuid.UUID, tokenHash string) error {
 	delete(m.sessions, tokenHash)
+	return nil
+}
+
+func (m *memAdminUserRepo) DeleteUserSessions(_ context.Context, tenantID, userID uuid.UUID) error {
+	for k, s := range m.sessions {
+		if s.TenantID == tenantID && s.UserID == userID {
+			delete(m.sessions, k)
+		}
+	}
 	return nil
 }
 

@@ -1,12 +1,9 @@
 package mailer
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -113,10 +110,11 @@ func (c *ConsoleSMSSender) Last() (SMSMessage, bool) {
 
 // BrevoSMSSender sends transactional OTP SMS via Brevo v3 HTTPS API.
 type BrevoSMSSender struct {
-	apiKey   string
-	sender   string
-	endpoint string
-	client   *http.Client
+	apiKey     string
+	sender     string
+	endpoint   string
+	client     *http.Client
+	retryDelay time.Duration
 }
 
 func NewBrevoSMSSender(apiKey, sender string) *BrevoSMSSender {
@@ -128,10 +126,11 @@ func NewBrevoSMSSender(apiKey, sender string) *BrevoSMSSender {
 		s = s[:11]
 	}
 	return &BrevoSMSSender{
-		apiKey:   apiKey,
-		sender:   s,
-		endpoint: "https://api.brevo.com/v3/transactionalSMS/sms",
-		client:   &http.Client{Timeout: 10 * time.Second},
+		apiKey:     apiKey,
+		sender:     s,
+		endpoint:   "https://api.brevo.com/v3/transactionalSMS/sms",
+		client:     newMailerHTTPClient(),
+		retryDelay: 250 * time.Millisecond,
 	}
 }
 
@@ -156,27 +155,7 @@ func (s *BrevoSMSSender) SendOTPSMS(ctx context.Context, msg SMSMessage) error {
 		"content":   content,
 		"type":      "transactional",
 	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("api-key", s.apiKey)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("brevo sms request: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("brevo sms status %d: %s", resp.StatusCode, string(raw))
-	}
-	return nil
+	return httpPostJSON(ctx, s.client, "brevo sms", s.endpoint, map[string]string{
+		"api-key": s.apiKey,
+	}, payload, s.retryDelay)
 }

@@ -40,6 +40,19 @@ func TestLoadRequiresSecretsInProduction(t *testing.T) {
 	if _, err := Load(); err == nil {
 		t.Fatal("expected error when SESSION_SECRET is too short")
 	}
+
+	t.Setenv("SESSION_SECRET", "0123456789abcdef0123456789abcdef")
+	t.Setenv("KEY_ENCRYPTION_KEY", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	t.Setenv("OTP_PEPPER", "short-pepper")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when OTP_PEPPER is too short in production")
+	}
+
+	t.Setenv("OTP_PEPPER", "0123456789abcdef0123456789abcdef")
+	t.Setenv("EMAIL_PROVIDER", "console")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when EMAIL_PROVIDER=console in production")
+	}
 }
 
 func TestLoadValidatesProviders(t *testing.T) {

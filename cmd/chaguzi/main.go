@@ -108,17 +108,20 @@ func main() {
 		objStore = st
 	}
 
+	tenantStore := store.NewTenantStore(pool)
 	voterStore := store.NewVoterStore(pool)
 	purgeSvc := service.NewPurgeService(voterStore, cfg.PIIPurgeInterval)
+	purgeSvc.SetSessionCleaner(tenantStore)
 	go purgeSvc.Start(ctx)
 
 	router := handler.NewRouter(handler.RouterDeps{
 		Config:        cfg,
+		DB:            pool,
 		Cache:         cacheStore,
 		Mailer:        mailSender,
 		SMSSender:     smsSender,
 		Storage:       objStore,
-		TenantStore:   store.NewTenantStore(pool),
+		TenantStore:   tenantStore,
 		ElectionStore: store.NewElectionStore(pool),
 		BallotStore:   store.NewBallotConfigStore(pool),
 		VoterStore:    voterStore,

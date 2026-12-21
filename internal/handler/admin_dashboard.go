@@ -26,6 +26,10 @@ type VoterCounter interface {
 	CountTurnout(ctx context.Context, tenantID, electionID uuid.UUID) (int, int, error)
 }
 
+type BatchTurnoutCounter interface {
+	CountTurnoutByTenant(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID][2]int, error)
+}
+
 type BallotCounter interface {
 	ListCategories(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.Category, error)
 	ListPositions(ctx context.Context, tenantID, electionID uuid.UUID) ([]domain.Position, error)
@@ -83,8 +87,19 @@ func (h *AdminDashboardHandler) Dashboard(w http.ResponseWriter, r *http.Request
 	selectedID := strings.TrimSpace(r.URL.Query().Get("election"))
 	var active *templates.ElectionSummary
 
+	var turnoutByEl map[uuid.UUID][2]int
+	if batch, ok := h.voters.(BatchTurnoutCounter); ok {
+		turnoutByEl, _ = batch.CountTurnoutByTenant(r.Context(), tenant.ID)
+	}
+
 	for _, el := range rawElections {
-		elig, issued, _ := h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+		var elig, issued int
+		if turnoutByEl != nil {
+			counts := turnoutByEl[el.ID]
+			elig, issued = counts[0], counts[1]
+		} else {
+			elig, issued, _ = h.voters.CountTurnout(r.Context(), tenant.ID, el.ID)
+		}
 		sum := templates.ElectionSummary{
 			Election:      el,
 			EligibleCount: elig,
