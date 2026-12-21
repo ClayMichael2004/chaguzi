@@ -31,12 +31,17 @@ func (s *BallotStore) InsertBallots(ctx context.Context, tenantID, electionID uu
 		return errors.New("empty ballot submission")
 	}
 	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		batch := &pgx.Batch{}
 		for _, item := range items {
-			_, err := tx.Exec(ctx, `
+			batch.Queue(`
 				INSERT INTO ballots (tenant_id, election_id, position_id, token_hash, sealed_payload)
 				VALUES ($1, $2, $3, $4, $5)
 			`, tenantID, electionID, item.PositionID, item.TokenHash, item.SealedPayload)
-			if err != nil {
+		}
+		br := tx.SendBatch(ctx, batch)
+		defer br.Close()
+		for range items {
+			if _, err := br.Exec(); err != nil {
 				var pgErr *pgconn.PgError
 				if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 					return errors.New("duplicate ballot token detected")
@@ -44,7 +49,7 @@ func (s *BallotStore) InsertBallots(ctx context.Context, tenantID, electionID uu
 				return err
 			}
 		}
-		return nil
+		return br.Close()
 	})
 }
 

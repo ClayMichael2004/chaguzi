@@ -17,6 +17,7 @@ func TestLoadMigrationsOrderAndGuards(t *testing.T) {
 		"004_rls_and_guards.sql",
 		"005_domain_only_voter_insert.sql",
 		"006_tallies_abstain_unique.sql",
+		"007_backend_qa_indexes.sql",
 	}
 	if len(migrations) != len(expected) {
 		t.Fatalf("expected %d migrations, got %d", len(expected), len(migrations))
