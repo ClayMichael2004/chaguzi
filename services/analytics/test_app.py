@@ -214,6 +214,15 @@ class AnalyticsServiceTest(unittest.TestCase):
         resp = self.client.post("/v1/analyze", json={"org_name": "Bounds Test", "elections": too_many_elections})
         self.assertEqual(resp.status_code, 422)
 
+    def test_production_requires_secret_fail_closed(self):
+        os.environ["CHAGUZI_ENV"] = "production"
+        os.environ.pop("ANALYTICS_API_SECRET", None)
+        try:
+            resp = self.client.post("/v1/analyze", json={"org_name": "Prod Org"})
+            self.assertEqual(resp.status_code, 503)
+        finally:
+            os.environ.pop("CHAGUZI_ENV", None)
+
 
 if __name__ == "__main__":
     unittest.main()

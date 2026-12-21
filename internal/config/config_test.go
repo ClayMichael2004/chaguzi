@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLoadDefaultsInDevelopment(t *testing.T) {
@@ -41,17 +42,116 @@ func TestLoadRequiresSecretsInProduction(t *testing.T) {
 		t.Fatal("expected error when SESSION_SECRET is too short")
 	}
 
-	t.Setenv("SESSION_SECRET", "0123456789abcdef0123456789abcdef")
-	t.Setenv("KEY_ENCRYPTION_KEY", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	t.Setenv("SESSION_SECRET", "9f4b2c8e1d7a60534829c1e0f7a5b3d2")
+	t.Setenv("KEY_ENCRYPTION_KEY", "a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef")
 	t.Setenv("OTP_PEPPER", "short-pepper")
+	t.Setenv("BASE_URL", "https://vote.example.org")
+	t.Setenv("EMAIL_FROM", "no-reply@vote.example.org")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected error when OTP_PEPPER is too short in production")
 	}
 
-	t.Setenv("OTP_PEPPER", "0123456789abcdef0123456789abcdef")
+	t.Setenv("OTP_PEPPER", "3c7e9a1b5d2f48609182736455abcedf")
 	t.Setenv("EMAIL_PROVIDER", "console")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected error when EMAIL_PROVIDER=console in production")
+	}
+}
+
+func TestLoadRejectsPlaceholdersAndUnsafeProdSettings(t *testing.T) {
+	setValidProd := func() {
+		t.Setenv("CHAGUZI_ENV", "production")
+		t.Setenv("DATABASE_URL", "postgres://user:pass@db.example.org:5432/chaguzi?sslmode=require")
+		t.Setenv("SESSION_SECRET", "9f4b2c8e1d7a60534829c1e0f7a5b3d2")
+		t.Setenv("KEY_ENCRYPTION_KEY", "a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef")
+		t.Setenv("OTP_PEPPER", "3c7e9a1b5d2f48609182736455abcedf")
+		t.Setenv("BASE_URL", "https://vote.example.org")
+		t.Setenv("EMAIL_PROVIDER", "brevo")
+		t.Setenv("BREVO_API_KEY", "xkeysib-prod-valid")
+		t.Setenv("EMAIL_FROM", "no-reply@vote.example.org")
+		t.Setenv("ANALYTICS_URL", "")
+		t.Setenv("ANALYTICS_API_SECRET", "")
+	}
+
+	setValidProd()
+	if _, err := Load(); err != nil {
+		t.Fatalf("expected valid prod config to load, got %v", err)
+	}
+
+	setValidProd()
+	t.Setenv("SESSION_SECRET", "change-this-to-at-least-32-random-characters-in-prod")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected placeholder SESSION_SECRET to be rejected in production")
+	}
+
+	setValidProd()
+	t.Setenv("KEY_ENCRYPTION_KEY", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected placeholder KEY_ENCRYPTION_KEY to be rejected in production")
+	}
+
+	setValidProd()
+	t.Setenv("OTP_PEPPER", "change-this-otp-pepper-in-production")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected placeholder OTP_PEPPER to be rejected in production")
+	}
+
+	setValidProd()
+	t.Setenv("BASE_URL", "http://localhost:8080")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected localhost BASE_URL to be rejected in production")
+	}
+
+	setValidProd()
+	t.Setenv("EMAIL_FROM", "no-reply@chaguzi.local")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected .local EMAIL_FROM to be rejected in production")
+	}
+
+	setValidProd()
+	t.Setenv("ANALYTICS_URL", "https://analytics.internal")
+	t.Setenv("ANALYTICS_API_SECRET", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected ANALYTICS_URL without ANALYTICS_API_SECRET to be rejected in production")
+	}
+}
+
+func TestLoadOperationalOverridesAndClamping(t *testing.T) {
+	t.Setenv("CHAGUZI_ENV", "development")
+	t.Setenv("HOST", "127.0.0.1")
+	t.Setenv("HTTP_READ_TIMEOUT_SECONDS", "45")
+	t.Setenv("HTTP_WRITE_TIMEOUT_SECONDS", "999") // clamped to 300
+	t.Setenv("HTTP_IDLE_TIMEOUT_SECONDS", "2")    // clamped to 10
+	t.Setenv("SHUTDOWN_TIMEOUT_SECONDS", "20")
+	t.Setenv("ADMIN_SESSION_HOURS", "12")
+	t.Setenv("VOTER_SESSION_MINUTES", "45")
+	t.Setenv("OTP_TTL_MINUTES", "15")
+	t.Setenv("TENANT_CACHE_TTL_SECONDS", "60")
+	t.Setenv("ANALYTICS_TIMEOUT_SECONDS", "8")
+	t.Setenv("ANALYTICS_CACHE_TTL_MINUTES", "25")
+	t.Setenv("DEFAULT_PHONE_COUNTRY_CODE", "+256")
+	t.Setenv("BREVO_API_URL", "https://custom.brevo.local/email")
+	t.Setenv("TURNSTILE_VERIFY_URL", "https://custom.turnstile.local/verify")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if cfg.Host != "127.0.0.1" ||
+		cfg.HTTPReadTimeout != 45*time.Second ||
+		cfg.HTTPWriteTimeout != 300*time.Second ||
+		cfg.HTTPIdleTimeout != 10*time.Second ||
+		cfg.ShutdownTimeout != 20*time.Second ||
+		cfg.AdminSessionTTL != 12*time.Hour ||
+		cfg.VoterSessionTTL != 45*time.Minute ||
+		cfg.OTPTTL != 15*time.Minute ||
+		cfg.TenantCacheTTL != 60*time.Second ||
+		cfg.AnalyticsTimeout != 8*time.Second ||
+		cfg.AnalyticsCacheTTL != 25*time.Minute ||
+		cfg.DefaultPhoneCountryCode != "256" ||
+		cfg.BrevoAPIURL != "https://custom.brevo.local/email" ||
+		cfg.TurnstileVerifyURL != "https://custom.turnstile.local/verify" {
+		t.Fatalf("unexpected overridden config values: %+v", cfg)
 	}
 }
 

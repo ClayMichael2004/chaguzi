@@ -87,21 +87,31 @@ func main() {
 	}
 	defer cacheStore.Close()
 
+	mailer.SetDefaultPhoneCountryCode(cfg.DefaultPhoneCountryCode)
+
 	var mailSender mailer.Sender
 	var smsSender mailer.SMSSender
 	switch cfg.EmailProvider {
 	case "resend":
-		mailSender = mailer.NewResendSender(cfg.ResendAPIKey, cfg.EmailFrom, cfg.EmailFromName)
+		rs := mailer.NewResendSender(cfg.ResendAPIKey, cfg.EmailFrom, cfg.EmailFromName)
+		rs.SetEndpoint(cfg.ResendAPIURL)
+		mailSender = rs
 	case "brevo":
-		mailSender = mailer.NewBrevoSender(cfg.BrevoAPIKey, cfg.EmailFrom, cfg.EmailFromName)
-		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, cfg.BrevoSMSSender)
+		bs := mailer.NewBrevoSender(cfg.BrevoAPIKey, cfg.EmailFrom, cfg.EmailFromName)
+		bs.SetEndpoint(cfg.BrevoAPIURL)
+		mailSender = bs
+		bsms := mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, cfg.BrevoSMSSender)
+		bsms.SetEndpoint(cfg.BrevoSMSAPIURL)
+		smsSender = bsms
 	default:
 		cs := mailer.NewConsoleSender()
 		cs.PrintCode = cfg.Env != "production"
 		mailSender = cs
 	}
 	if smsSender == nil && cfg.BrevoAPIKey != "" {
-		smsSender = mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, cfg.BrevoSMSSender)
+		bsms := mailer.NewBrevoSMSSender(cfg.BrevoAPIKey, cfg.BrevoSMSSender)
+		bsms.SetEndpoint(cfg.BrevoSMSAPIURL)
+		smsSender = bsms
 	}
 	if smsSender == nil && cfg.Env != "production" {
 		css := mailer.NewConsoleSMSSender()
@@ -146,21 +156,22 @@ func main() {
 		TallyStore:    store.NewTallyStore(pool),
 		AuditStore:    store.NewAuditStore(pool),
 		PurgeService:  purgeSvc,
-		Analytics:     analytics.NewClient(cfg.AnalyticsURL, cfg.AnalyticsAPISecret),
+		Analytics:     analytics.NewClientWithOptions(cfg.AnalyticsURL, cfg.AnalyticsAPISecret, cfg.AnalyticsTimeout, cfg.AnalyticsCacheTTL),
 	})
 
+	addr := cfg.Host + ":" + cfg.Port
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadTimeout:       cfg.HTTPReadTimeout,
+		WriteTimeout:      cfg.HTTPWriteTimeout,
+		IdleTimeout:       cfg.HTTPIdleTimeout,
 		MaxHeaderBytes:    64 << 10,
 	}
 
 	go func() {
-		log.Printf("chaguzi: listening on :%s (%s)", cfg.Port, cfg.Env)
+		log.Printf("chaguzi: listening on %s (%s)", addr, cfg.Env)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http server error: %v", err)
 		}
@@ -168,7 +179,7 @@ func main() {
 
 	<-ctx.Done()
 	log.Println("chaguzi: shutting down gracefully")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("chaguzi: shutdown error: %v", err)
@@ -176,12 +187,16 @@ func main() {
 }
 
 func runHealthcheck() int {
+	host := os.Getenv("HEALTHCHECK_HOST")
+	if host == "" {
+		host = "127.0.0.1"
+	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	resp, err := client.Get("http://" + host + ":" + port + "/healthz")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "healthcheck failed: %v\n", err)
 		return 1

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,13 @@ func NewBrevoSender(apiKey, from, fromName string) *BrevoSender {
 		endpoint:   "https://api.brevo.com/v3/smtp/email",
 		client:     newMailerHTTPClient(),
 		retryDelay: 250 * time.Millisecond,
+	}
+}
+
+// SetEndpoint overrides the Brevo SMTP email API endpoint when non-empty.
+func (s *BrevoSender) SetEndpoint(url string) {
+	if u := strings.TrimSpace(url); u != "" {
+		s.endpoint = u
 	}
 }
 

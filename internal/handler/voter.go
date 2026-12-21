@@ -169,12 +169,16 @@ func (h *VoterHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	otpTTL := 10 * time.Minute
+	if h.cfg != nil && h.cfg.OTPTTL > 0 {
+		otpTTL = h.cfg.OTPTTL
+	}
 	tok, _ := middleware.SignPayload(h.cfg.SessionSecret, middleware.PendingChallenge{
 		TenantID:   tenant.ID,
 		ElectionID: el.ID,
 		Purpose:    "voter_otp",
 		Subject:    challengeID,
-		ExpiresAt:  time.Now().Add(10 * time.Minute).Unix(),
+		ExpiresAt:  time.Now().Add(otpTTL).Unix(),
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     voterPendingCookieName,
@@ -183,7 +187,7 @@ func (h *VoterHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		Secure:   h.cfg.CookieSecure,
 		SameSite: http.SameSiteStrictMode,
-		MaxAge:   600,
+		MaxAge:   int(otpTTL.Seconds()),
 	})
 	http.Redirect(w, r, "/o/"+tenant.Slug+"/e/"+el.Slug+"?step=otp", http.StatusSeeOther)
 }
@@ -239,12 +243,16 @@ func (h *VoterHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 	})
-	_ = middleware.SetVoterCookie(w, h.cfg.SessionSecret, tenant.Slug, el.Slug, middleware.VoterClaims{
+	sessionTTL := 30 * time.Minute
+	if h.cfg != nil && h.cfg.VoterSessionTTL > 0 {
+		sessionTTL = h.cfg.VoterSessionTTL
+	}
+	_ = middleware.SetVoterCookieWithTTL(w, h.cfg.SessionSecret, tenant.Slug, el.Slug, middleware.VoterClaims{
 		TenantID:   tenant.ID,
 		ElectionID: el.ID,
 		VoterID:    voterID,
-		ExpiresAt:  time.Now().Add(30 * time.Minute).Unix(),
-	}, h.cfg.CookieSecure)
+		ExpiresAt:  time.Now().Add(sessionTTL).Unix(),
+	}, sessionTTL, h.cfg.CookieSecure)
 
 	http.Redirect(w, r, "/o/"+tenant.Slug+"/e/"+el.Slug+"/ballot", http.StatusSeeOther)
 }

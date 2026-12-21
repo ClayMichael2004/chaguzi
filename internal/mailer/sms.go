@@ -8,8 +8,36 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+var defaultPhoneCC atomic.Value
+
+func init() {
+	defaultPhoneCC.Store("254")
+}
+
+// SetDefaultPhoneCountryCode configures the digits-only country code used for local 07/01 numbers.
+func SetDefaultPhoneCountryCode(code string) {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(code) {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	if s := b.String(); len(s) >= 1 && len(s) <= 4 {
+		defaultPhoneCC.Store(s)
+	}
+}
+
+// DefaultPhoneCountryCode returns the active default dialing prefix (defaults to "254").
+func DefaultPhoneCountryCode() string {
+	if v, ok := defaultPhoneCC.Load().(string); ok && v != "" {
+		return v
+	}
+	return "254"
+}
 
 // SMSMessage describes a transactional OTP SMS message.
 type SMSMessage struct {
@@ -61,7 +89,7 @@ func NormalizePhone(raw string) (string, error) {
 	}
 	digits := b.String()
 	if strings.HasPrefix(digits, "0") && len(digits) == 10 && (digits[1] == '7' || digits[1] == '1') {
-		digits = "254" + digits[1:]
+		digits = DefaultPhoneCountryCode() + digits[1:]
 	}
 	if len(digits) < 10 || len(digits) > 15 {
 		return "", errors.New("phone number must have 10 to 15 digits")
@@ -160,6 +188,13 @@ func NewBrevoSMSSender(apiKey, sender string) *BrevoSMSSender {
 		endpoint:   "https://api.brevo.com/v3/transactionalSMS/sms",
 		client:     newMailerHTTPClient(),
 		retryDelay: 250 * time.Millisecond,
+	}
+}
+
+// SetEndpoint overrides the Brevo transactional SMS API endpoint when non-empty.
+func (s *BrevoSMSSender) SetEndpoint(url string) {
+	if u := strings.TrimSpace(url); u != "" {
+		s.endpoint = u
 	}
 }
 

@@ -42,13 +42,29 @@ type Config struct {
 	CookieSecure        bool
 	TrustProxyHeaders   bool
 	MaintenanceMode     bool
-	PIIPurgeInterval    time.Duration
-	DBMaxConns          int
-	MaxInFlightRequests int
-	VoterIPRateLimit    int64
-	AllowedHosts        []string
-	AnalyticsURL        string
-	AnalyticsAPISecret  string
+	PIIPurgeInterval        time.Duration
+	DBMaxConns              int
+	MaxInFlightRequests     int
+	VoterIPRateLimit        int64
+	AllowedHosts            []string
+	AnalyticsURL            string
+	AnalyticsAPISecret      string
+	Host                    string
+	HTTPReadTimeout         time.Duration
+	HTTPWriteTimeout        time.Duration
+	HTTPIdleTimeout         time.Duration
+	ShutdownTimeout         time.Duration
+	AdminSessionTTL         time.Duration
+	VoterSessionTTL         time.Duration
+	OTPTTL                  time.Duration
+	TenantCacheTTL          time.Duration
+	AnalyticsTimeout        time.Duration
+	AnalyticsCacheTTL       time.Duration
+	DefaultPhoneCountryCode string
+	BrevoAPIURL             string
+	BrevoSMSAPIURL          string
+	ResendAPIURL            string
+	TurnstileVerifyURL      string
 }
 
 // Load reads configuration from environment variables (and an optional .env file) and validates required security parameters.
@@ -123,6 +139,17 @@ func Load() (*Config, error) {
 	dbMaxConns := clampInt(getEnvInt("DB_MAX_CONNS", 30), 5, 200)
 	maxInFlight := clampInt(getEnvInt("MAX_INFLIGHT_REQUESTS", 1024), 64, 10000)
 	voterIPLimit := int64(clampInt(getEnvInt("VOTER_IP_RATE_LIMIT", 1500), 40, 10000))
+	httpReadSec := clampInt(getEnvInt("HTTP_READ_TIMEOUT_SECONDS", 20), 5, 120)
+	httpWriteSec := clampInt(getEnvInt("HTTP_WRITE_TIMEOUT_SECONDS", 30), 5, 300)
+	httpIdleSec := clampInt(getEnvInt("HTTP_IDLE_TIMEOUT_SECONDS", 60), 10, 600)
+	shutdownSec := clampInt(getEnvInt("SHUTDOWN_TIMEOUT_SECONDS", 10), 3, 60)
+	adminSessionHrs := clampInt(getEnvInt("ADMIN_SESSION_HOURS", 8), 1, 72)
+	voterSessionMins := clampInt(getEnvInt("VOTER_SESSION_MINUTES", 30), 5, 180)
+	otpTTLMins := clampInt(getEnvInt("OTP_TTL_MINUTES", 10), 3, 30)
+	tenantCacheSec := clampInt(getEnvInt("TENANT_CACHE_TTL_SECONDS", 30), 5, 300)
+	analyticsTimeoutSec := clampInt(getEnvInt("ANALYTICS_TIMEOUT_SECONDS", 4), 1, 30)
+	analyticsCacheMins := clampInt(getEnvInt("ANALYTICS_CACHE_TTL_MINUTES", 15), 1, 120)
+	phoneCC := sanitizeCountryCode(getEnv("DEFAULT_PHONE_COUNTRY_CODE", "254"))
 	var allowedHosts []string
 	if rawHosts := strings.TrimSpace(os.Getenv("ALLOWED_HOSTS")); rawHosts != "" {
 		for _, h := range strings.Split(rawHosts, ",") {
@@ -133,41 +160,79 @@ func Load() (*Config, error) {
 	}
 
 	cfg := &Config{
-		Env:                 env,
-		Port:                port,
-		BaseURL:             baseURL,
-		MediaBaseURL:        mediaBaseURL,
-		DatabaseURL:         dbURL,
-		RedisURL:            os.Getenv("REDIS_URL"),
-		SessionSecret:       []byte(sessionSecret),
-		KeyEncryptionKey:    kek,
-		OTPPepper:           []byte(otpPepper),
-		EmailProvider:       emailProvider,
-		ResendAPIKey:        os.Getenv("RESEND_API_KEY"),
-		BrevoAPIKey:         os.Getenv("BREVO_API_KEY"),
-		BrevoSMSSender:      getEnv("BREVO_SMS_SENDER", "Chaguzi"),
-		EmailFrom:           getEnv("EMAIL_FROM", "no-reply@chaguzi.local"),
-		EmailFromName:       getEnv("EMAIL_FROM_NAME", "Chaguzi Voting Portal"),
-		SetupAccessCode:     strings.TrimSpace(os.Getenv("SETUP_ACCESS_CODE")),
-		StorageProvider:     storageProvider,
-		LocalStorageDir:     getEnv("LOCAL_STORAGE_DIR", "./local_media"),
-		S3Bucket:            os.Getenv("S3_BUCKET"),
-		S3Region:            getEnv("S3_REGION", "auto"),
-		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
-		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
-		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
-		TurnstileSiteKey:    os.Getenv("TURNSTILE_SITE_KEY"),
-		TurnstileSecretKey:  os.Getenv("TURNSTILE_SECRET_KEY"),
-		CookieSecure:        getEnvBool("COOKIE_SECURE", env == "production"),
-		TrustProxyHeaders:   getEnvBool("TRUST_PROXY_HEADERS", env == "production"),
-		MaintenanceMode:     getEnvBool("MAINTENANCE_MODE", false),
-		PIIPurgeInterval:    time.Duration(purgeMinutes) * time.Minute,
-		DBMaxConns:          dbMaxConns,
-		MaxInFlightRequests: maxInFlight,
-		VoterIPRateLimit:    voterIPLimit,
-		AllowedHosts:        allowedHosts,
-		AnalyticsURL:        strings.TrimRight(os.Getenv("ANALYTICS_URL"), "/"),
-		AnalyticsAPISecret:  strings.TrimSpace(os.Getenv("ANALYTICS_API_SECRET")),
+		Env:                     env,
+		Host:                    strings.TrimSpace(os.Getenv("HOST")),
+		Port:                    port,
+		BaseURL:                 baseURL,
+		MediaBaseURL:            mediaBaseURL,
+		DatabaseURL:             dbURL,
+		RedisURL:                os.Getenv("REDIS_URL"),
+		SessionSecret:           []byte(sessionSecret),
+		KeyEncryptionKey:        kek,
+		OTPPepper:               []byte(otpPepper),
+		EmailProvider:           emailProvider,
+		ResendAPIKey:            os.Getenv("RESEND_API_KEY"),
+		BrevoAPIKey:             os.Getenv("BREVO_API_KEY"),
+		BrevoSMSSender:          getEnv("BREVO_SMS_SENDER", "Chaguzi"),
+		EmailFrom:               getEnv("EMAIL_FROM", "no-reply@chaguzi.local"),
+		EmailFromName:           getEnv("EMAIL_FROM_NAME", "Chaguzi Voting Portal"),
+		SetupAccessCode:         strings.TrimSpace(os.Getenv("SETUP_ACCESS_CODE")),
+		StorageProvider:         storageProvider,
+		LocalStorageDir:         getEnv("LOCAL_STORAGE_DIR", "./local_media"),
+		S3Bucket:                os.Getenv("S3_BUCKET"),
+		S3Region:                getEnv("S3_REGION", "auto"),
+		S3Endpoint:              os.Getenv("S3_ENDPOINT"),
+		S3AccessKey:             os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:             os.Getenv("S3_SECRET_KEY"),
+		TurnstileSiteKey:        os.Getenv("TURNSTILE_SITE_KEY"),
+		TurnstileSecretKey:      os.Getenv("TURNSTILE_SECRET_KEY"),
+		CookieSecure:            getEnvBool("COOKIE_SECURE", env == "production"),
+		TrustProxyHeaders:       getEnvBool("TRUST_PROXY_HEADERS", env == "production"),
+		MaintenanceMode:         getEnvBool("MAINTENANCE_MODE", false),
+		PIIPurgeInterval:        time.Duration(purgeMinutes) * time.Minute,
+		DBMaxConns:              dbMaxConns,
+		MaxInFlightRequests:     maxInFlight,
+		VoterIPRateLimit:        voterIPLimit,
+		AllowedHosts:            allowedHosts,
+		AnalyticsURL:            strings.TrimRight(os.Getenv("ANALYTICS_URL"), "/"),
+		AnalyticsAPISecret:      strings.TrimSpace(os.Getenv("ANALYTICS_API_SECRET")),
+		HTTPReadTimeout:         time.Duration(httpReadSec) * time.Second,
+		HTTPWriteTimeout:        time.Duration(httpWriteSec) * time.Second,
+		HTTPIdleTimeout:         time.Duration(httpIdleSec) * time.Second,
+		ShutdownTimeout:         time.Duration(shutdownSec) * time.Second,
+		AdminSessionTTL:         time.Duration(adminSessionHrs) * time.Hour,
+		VoterSessionTTL:         time.Duration(voterSessionMins) * time.Minute,
+		OTPTTL:                  time.Duration(otpTTLMins) * time.Minute,
+		TenantCacheTTL:          time.Duration(tenantCacheSec) * time.Second,
+		AnalyticsTimeout:        time.Duration(analyticsTimeoutSec) * time.Second,
+		AnalyticsCacheTTL:       time.Duration(analyticsCacheMins) * time.Minute,
+		DefaultPhoneCountryCode: phoneCC,
+		BrevoAPIURL:             strings.TrimSpace(os.Getenv("BREVO_API_URL")),
+		BrevoSMSAPIURL:          strings.TrimSpace(os.Getenv("BREVO_SMS_API_URL")),
+		ResendAPIURL:            strings.TrimSpace(os.Getenv("RESEND_API_URL")),
+		TurnstileVerifyURL:      strings.TrimSpace(os.Getenv("TURNSTILE_VERIFY_URL")),
+	}
+
+	if env == "production" {
+		if isPlaceholderSecret(sessionSecret) {
+			return nil, errors.New("SESSION_SECRET must not use a placeholder value in production")
+		}
+		if isPlaceholderSecret(kekRaw) {
+			return nil, errors.New("KEY_ENCRYPTION_KEY must not use a placeholder value in production")
+		}
+		if isPlaceholderSecret(otpPepper) {
+			return nil, errors.New("OTP_PEPPER must not use a placeholder value in production")
+		}
+		lowerBase := strings.ToLower(cfg.BaseURL)
+		if strings.Contains(lowerBase, "://localhost") || strings.Contains(lowerBase, "://127.0.0.1") {
+			return nil, errors.New("BASE_URL must not point to localhost or 127.0.0.1 in production")
+		}
+		if strings.HasSuffix(strings.ToLower(cfg.EmailFrom), ".local") {
+			return nil, errors.New("EMAIL_FROM must use a real verified domain in production (not .local)")
+		}
+		if cfg.AnalyticsURL != "" && cfg.AnalyticsAPISecret == "" {
+			return nil, errors.New("ANALYTICS_API_SECRET is required in production when ANALYTICS_URL is set")
+		}
 	}
 
 	if cfg.EmailProvider == "resend" && cfg.ResendAPIKey == "" {
@@ -191,6 +256,28 @@ func clampInt(v, minVal, maxVal int) int {
 		return maxVal
 	}
 	return v
+}
+
+func isPlaceholderSecret(val string) bool {
+	v := strings.ToLower(strings.TrimSpace(val))
+	return v == "" ||
+		strings.HasPrefix(v, "change-this-") ||
+		strings.HasPrefix(v, "dev-only-") ||
+		v == "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+}
+
+func sanitizeCountryCode(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	s := b.String()
+	if len(s) < 1 || len(s) > 4 {
+		return "254"
+	}
+	return s
 }
 
 func decodeKey32(raw string) ([]byte, error) {
