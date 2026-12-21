@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClayMichael2004/chaguzi/internal/cache"
 	"github.com/ClayMichael2004/chaguzi/internal/config"
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/ClayMichael2004/chaguzi/internal/middleware"
@@ -38,6 +39,12 @@ type VoterHandler struct {
 	workflow  VoterWorkflow
 	turnstile *middleware.TurnstileVerifier
 	storage   storage.ObjectStore
+	limiter   *cache.RateLimiter
+}
+
+// SetRateLimiter enables per-IP and per-voter rate limits on voter verification and token issuance.
+func (h *VoterHandler) SetRateLimiter(rl *cache.RateLimiter) {
+	h.limiter = rl
 }
 
 func NewVoterHandler(
@@ -171,6 +178,16 @@ func (h *VoterHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.limiter != nil {
+		ip := clientIP(r, h.cfg.TrustProxyHeaders)
+		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "voter_verify_ip", ip, 30, 5*time.Minute); !allowed {
+			middleware.SetRetryAfter(w, retryAfter)
+			setFlash(w, "danger", "Too many verification attempts. Wait a few minutes and try again.", h.cfg.CookieSecure)
+			http.Redirect(w, r, "/o/"+tenant.Slug+"/e/"+el.Slug+"?step=otp", http.StatusSeeOther)
+			return
+		}
+	}
+
 	c, err := r.Cookie(voterPendingCookieName)
 	if err != nil || c.Value == "" {
 		setFlash(w, "danger", "Verification session expired. Enter your email again.", h.cfg.CookieSecure)
@@ -244,6 +261,21 @@ func (h *VoterHandler) IssueTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok || claims.ElectionID != el.ID {
 		writeJSONError(w, http.StatusUnauthorized, "voter verification required")
 		return
+	}
+
+	if h.limiter != nil {
+		ip := clientIP(r, h.cfg.TrustProxyHeaders)
+		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "issue_tok_ip", ip, 30, 5*time.Minute); !allowed {
+			middleware.SetRetryAfter(w, retryAfter)
+			writeJSONError(w, http.StatusTooManyRequests, "too many token requests from your network")
+			return
+		}
+		voterKey := tenant.ID.String() + ":" + el.ID.String() + ":" + claims.VoterID.String()
+		if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "issue_tok_voter", voterKey, 10, 5*time.Minute); !allowed {
+			middleware.SetRetryAfter(w, retryAfter)
+			writeJSONError(w, http.StatusTooManyRequests, "too many token requests for this voter session")
+			return
+		}
 	}
 
 	var body struct {

@@ -21,25 +21,43 @@ func NewVoterStore(pool *db.Pool) *VoterStore {
 }
 
 func (s *VoterStore) UpsertRoll(ctx context.Context, tenantID, electionID uuid.UUID, rows []domain.ParsedVoterRow) (int, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	const chunkSize = 500
 	inserted := 0
 	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
-		for _, r := range rows {
-			tags := r.Tags
-			if tags == nil {
-				tags = []string{}
+		for start := 0; start < len(rows); start += chunkSize {
+			end := start + chunkSize
+			if end > len(rows) {
+				end = len(rows)
 			}
-			_, err := tx.Exec(ctx, `
-				INSERT INTO voters (tenant_id, election_id, email_hash, email_plain, full_name, tags)
-				VALUES ($1, $2, $3, $4, $5, $6)
-				ON CONFLICT (tenant_id, election_id, email_hash)
-				DO UPDATE SET email_plain = EXCLUDED.email_plain,
-				              full_name = EXCLUDED.full_name,
-				              tags = EXCLUDED.tags
-			`, tenantID, electionID, r.EmailHash, r.Email, r.FullName, tags)
-			if err != nil {
+			batch := &pgx.Batch{}
+			for _, r := range rows[start:end] {
+				tags := r.Tags
+				if tags == nil {
+					tags = []string{}
+				}
+				batch.Queue(`
+					INSERT INTO voters (tenant_id, election_id, email_hash, email_plain, full_name, tags)
+					VALUES ($1, $2, $3, $4, $5, $6)
+					ON CONFLICT (tenant_id, election_id, email_hash)
+					DO UPDATE SET email_plain = EXCLUDED.email_plain,
+					              full_name = EXCLUDED.full_name,
+					              tags = EXCLUDED.tags
+				`, tenantID, electionID, r.EmailHash, r.Email, r.FullName, tags)
+			}
+			br := tx.SendBatch(ctx, batch)
+			for i := start; i < end; i++ {
+				if _, err := br.Exec(); err != nil {
+					_ = br.Close()
+					return err
+				}
+				inserted++
+			}
+			if err := br.Close(); err != nil {
 				return err
 			}
-			inserted++
 		}
 		return nil
 	})
@@ -165,6 +183,33 @@ func (s *VoterStore) CountTurnout(ctx context.Context, tenantID, electionID uuid
 		`, tenantID, electionID).Scan(&eligible, &issued)
 	})
 	return eligible, issued, err
+}
+
+// CountTurnoutByTenant fetches eligible and issued counts for every election in a single query.
+func (s *VoterStore) CountTurnoutByTenant(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID][2]int, error) {
+	out := make(map[uuid.UUID][2]int)
+	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT election_id, COUNT(*), COUNT(*) FILTER (WHERE token_issued = TRUE)
+			FROM voters
+			WHERE tenant_id = $1
+			GROUP BY election_id
+		`, tenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var elID uuid.UUID
+			var eligible, issued int
+			if err := rows.Scan(&elID, &eligible, &issued); err != nil {
+				return err
+			}
+			out[elID] = [2]int{eligible, issued}
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // PurgeDueElections erases voter email_plain and full_name for certified elections whose retention period elapsed.

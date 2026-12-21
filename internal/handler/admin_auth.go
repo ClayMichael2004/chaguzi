@@ -32,11 +32,21 @@ type AdminUserRepo interface {
 	UpdateUserProfile(ctx context.Context, tenantID, userID uuid.UUID, fullName, email, avatarKey, passwordHash string) error
 	UpdateUserPassword(ctx context.Context, tenantID, userID uuid.UUID, passwordHash string) error
 	CreateInvitation(ctx context.Context, tenantID uuid.UUID, email string, role domain.OrgRole, tokenHash string, expiresAt time.Time) (domain.OrgInvitation, error)
-	AcceptInvitation(ctx context.Context, tokenHash, fullName, passwordHash string) (domain.OrgUser, error)
+	AcceptInvitation(ctx context.Context, tenantID uuid.UUID, tokenHash, fullName, passwordHash string) (domain.OrgUser, error)
 	UpdateUserRole(ctx context.Context, tenantID, userID uuid.UUID, role domain.OrgRole, active bool) error
 	CreateAdminSession(ctx context.Context, tenantID, userID uuid.UUID, tokenHash string, expiresAt time.Time) error
 	DeleteAdminSession(ctx context.Context, tenantID uuid.UUID, tokenHash string) error
+	DeleteUserSessions(ctx context.Context, tenantID, userID uuid.UUID) error
 }
+
+// dummyPasswordHash prevents user-enumeration timing leaks on missing/inactive accounts.
+var dummyPasswordHash = func() string {
+	h, err := crypto.HashPassword("dummy-timing-equalizer-password")
+	if err != nil {
+		return ""
+	}
+	return h
+}()
 
 type otpCacheEntry struct {
 	TenantID uuid.UUID `json:"t"`
@@ -103,7 +113,8 @@ func (h *AdminAuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ip := clientIP(r, h.cfg.TrustProxyHeaders)
-	if allowed, _, _ := h.limiter.Allow(r.Context(), "admin_login_ip", ip, 15, 5*time.Minute); !allowed {
+	if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "admin_login_ip", ip, 15, 5*time.Minute); !allowed {
+		middleware.SetRetryAfter(w, retryAfter)
 		renderErr(http.StatusTooManyRequests, "Too many sign-in attempts. Wait a few minutes and try again.")
 		return
 	}
@@ -115,8 +126,18 @@ func (h *AdminAuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	emailHash := crypto.HashIdentifier(h.cfg.OTPPepper, email)
+	if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "admin_login_acct", tenant.ID.String()+":"+emailHash, 8, 15*time.Minute); !allowed {
+		middleware.SetRetryAfter(w, retryAfter)
+		renderErr(http.StatusTooManyRequests, "Too many sign-in attempts for this account. Wait a few minutes and try again.")
+		return
+	}
+
 	user, err := h.users.GetUserByEmail(r.Context(), tenant.ID, email)
 	if err != nil || !user.IsActive {
+		if dummyPasswordHash != "" {
+			_, _ = crypto.VerifyPassword(password, dummyPasswordHash)
+		}
 		renderErr(http.StatusUnauthorized, "Invalid email or password.")
 		return
 	}
@@ -217,6 +238,13 @@ func (h *AdminAuthHandler) VerifyOTPSubmit(w http.ResponseWriter, r *http.Reques
 	renderErr := func(status int, msg string) {
 		meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Verify Code", nil)
 		render(w, r, status, templates.AdminVerifyOTPPage(meta, tenant.Slug, mailer.MaskEmail(entry.Email), msg))
+	}
+
+	ip := clientIP(r, h.cfg.TrustProxyHeaders)
+	if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "admin_otp_ip", ip, 20, 5*time.Minute); !allowed {
+		middleware.SetRetryAfter(w, retryAfter)
+		renderErr(http.StatusTooManyRequests, "Too many verification attempts. Wait a few minutes.")
+		return
 	}
 
 	code := strings.TrimSpace(r.FormValue("otp_code"))

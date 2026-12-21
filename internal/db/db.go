@@ -25,6 +25,8 @@ func Connect(ctx context.Context, databaseURL string) (*Pool, error) {
 	cfg.MinConns = 2
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
+	cfg.HealthCheckPeriod = 30 * time.Second
+	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -35,6 +37,14 @@ func Connect(ctx context.Context, databaseURL string) (*Pool, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return &Pool{Raw: pool}, nil
+}
+
+// Ping verifies database pool connectivity for readiness checks.
+func (p *Pool) Ping(ctx context.Context) error {
+	if p == nil || p.Raw == nil {
+		return fmt.Errorf("database pool is not initialized")
+	}
+	return p.Raw.Ping(ctx)
 }
 
 // Close closes the underlying database pool.
@@ -55,11 +65,8 @@ func (p *Pool) WithTenantTx(ctx context.Context, tenantID uuid.UUID, fn func(tx 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_tenant_id', $1, true)", tenantID.String()); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_tenant_id', $1, true), set_config('app.bypass_rls', 'off', true)", tenantID.String()); err != nil {
 		return fmt.Errorf("set tenant rls context: %w", err)
-	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.bypass_rls', 'off', true)"); err != nil {
-		return fmt.Errorf("clear rls bypass: %w", err)
 	}
 
 	if err := fn(tx); err != nil {

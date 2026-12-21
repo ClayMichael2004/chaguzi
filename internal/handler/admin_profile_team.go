@@ -76,6 +76,10 @@ func (h *AdminAuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin", http.StatusSeeOther)
 		return
 	}
+	if pwHash != "" {
+		// Revoke existing sessions when password changes, keeping the admin safe across devices.
+		_ = h.users.DeleteUserSessions(r.Context(), tenant.ID, adminUser.ID)
+	}
 	setFlash(w, "success", "Profile updated.", h.cfg.CookieSecure)
 	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin", http.StatusSeeOther)
 }
@@ -173,7 +177,7 @@ func (h *AdminAuthHandler) AcceptInviteSubmit(w http.ResponseWriter, r *http.Req
 		return
 	}
 	tokHash := crypto.HashIdentifier(h.cfg.OTPPepper, token)
-	user, err := h.users.AcceptInvitation(r.Context(), tokHash, fullName, pwHash)
+	user, err := h.users.AcceptInvitation(r.Context(), tenant.ID, tokHash, fullName, pwHash)
 	if err != nil {
 		renderErr("Invitation is invalid or expired.")
 		return
@@ -225,6 +229,9 @@ func (h *AdminAuthHandler) UpdateMemberRole(w http.ResponseWriter, r *http.Reque
 		setFlash(w, "danger", "Failed to update team member.", h.cfg.CookieSecure)
 		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/team", http.StatusSeeOther)
 		return
+	}
+	if !active {
+		_ = h.users.DeleteUserSessions(r.Context(), tenant.ID, targetID)
 	}
 	if h.audit != nil {
 		_ = h.audit.Append(r.Context(), tenant.ID, nil, &adminUser.ID, string(adminUser.Role), "TEAM_ROLE_UPDATED", map[string]any{

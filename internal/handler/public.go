@@ -5,10 +5,13 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/ClayMichael2004/chaguzi/internal/cache"
 	"github.com/ClayMichael2004/chaguzi/internal/crypto"
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
 	"github.com/ClayMichael2004/chaguzi/internal/mailer"
+	"github.com/ClayMichael2004/chaguzi/internal/middleware"
 	"github.com/ClayMichael2004/chaguzi/web/templates"
 )
 
@@ -22,6 +25,8 @@ type PublicHandler struct {
 	orgs         OrgCreator
 	audit        AuditAppender
 	cookieSecure bool
+	limiter      *cache.RateLimiter
+	trustProxy   bool
 }
 
 func NewPublicHandler(orgs OrgCreator, audit AuditAppender, cookieSecure bool) *PublicHandler {
@@ -30,6 +35,12 @@ func NewPublicHandler(orgs OrgCreator, audit AuditAppender, cookieSecure bool) *
 		audit:        audit,
 		cookieSecure: cookieSecure,
 	}
+}
+
+// SetRateLimiter enables per-IP quota protection on public organization registration.
+func (h *PublicHandler) SetRateLimiter(rl *cache.RateLimiter, trustProxy bool) {
+	h.limiter = rl
+	h.trustProxy = trustProxy
 }
 
 func (h *PublicHandler) Landing(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +60,25 @@ func (h *PublicHandler) Landing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
+	renderErr := func(status int, msg string) {
+		meta := templates.PageMeta{
+			Title:     "Chaguzi — Register Organization",
+			Subtitle:  "Institutional E-Voting",
+			RightNote: "Multi-Tenant Anonymous Voting",
+		}
+		render(w, r, status, templates.LandingPage(meta, msg))
+	}
+
+	if h.limiter != nil {
+		ip := middleware.ResolveClientIP(r, h.trustProxy)
+		allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "org_setup_ip", ip, 5, time.Hour)
+		if !allowed {
+			middleware.SetRetryAfter(w, retryAfter)
+			renderErr(http.StatusTooManyRequests, "Too many organization registrations from your network. Try again later.")
+			return
+		}
+	}
+
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid form submission", http.StatusBadRequest)
 		return
@@ -61,35 +91,26 @@ func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
 	ownerEmailRaw := strings.TrimSpace(r.FormValue("owner_email"))
 	password := r.FormValue("password")
 
-	renderErr := func(msg string) {
-		meta := templates.PageMeta{
-			Title:     "Chaguzi — Register Organization",
-			Subtitle:  "Institutional E-Voting",
-			RightNote: "Multi-Tenant Anonymous Voting",
-		}
-		render(w, r, http.StatusBadRequest, templates.LandingPage(meta, msg))
-	}
-
 	if len(orgName) < 2 || len(orgName) > 140 {
-		renderErr("Organization name must be between 2 and 140 characters.")
+		renderErr(http.StatusBadRequest, "Organization name must be between 2 and 140 characters.")
 		return
 	}
 	if !slugRegex.MatchString(orgSlug) {
-		renderErr("Portal slug must be 3-50 lowercase letters, numbers, or hyphens.")
+		renderErr(http.StatusBadRequest, "Portal slug must be 3-50 lowercase letters, numbers, or hyphens.")
 		return
 	}
 	ownerEmail, err := mailer.ValidateEmail(ownerEmailRaw)
 	if err != nil {
-		renderErr("Enter a valid administrator email address.")
+		renderErr(http.StatusBadRequest, "Enter a valid administrator email address.")
 		return
 	}
 	if len(ownerName) < 2 || len(ownerName) > 120 {
-		renderErr("Administrator full name must be between 2 and 120 characters.")
+		renderErr(http.StatusBadRequest, "Administrator full name must be between 2 and 120 characters.")
 		return
 	}
 	pwHash, err := crypto.HashPassword(password)
 	if err != nil {
-		renderErr("Password must be at least 8 characters.")
+		renderErr(http.StatusBadRequest, "Password must be at least 8 characters.")
 		return
 	}
 
@@ -99,7 +120,7 @@ func (h *PublicHandler) SetupOrg(w http.ResponseWriter, r *http.Request) {
 		ownerName, ownerEmail, pwHash,
 	)
 	if err != nil {
-		renderErr("That organization slug is already taken or invalid.")
+		renderErr(http.StatusBadRequest, "That organization slug is already taken or invalid.")
 		return
 	}
 

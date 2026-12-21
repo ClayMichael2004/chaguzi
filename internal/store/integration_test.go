@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/db"
 	"github.com/ClayMichael2004/chaguzi/internal/domain"
@@ -35,7 +36,7 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 	as := NewAuditStore(pool)
 
 	suffix := uuid.NewString()[:8]
-	t1, _, err := ts.CreateOrganizationWithOwner(ctx, "school-a-"+suffix, "School A", "a.edu", "Owner A", "owner@a.edu", "hash")
+	t1, u1, err := ts.CreateOrganizationWithOwner(ctx, "school-a-"+suffix, "School A", "a.edu", "Owner A", "owner@a.edu", "hash")
 	if err != nil {
 		t.Fatalf("create tenant A: %v", err)
 	}
@@ -129,5 +130,61 @@ func TestPostgresRLSAndTriggers(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatalf("abstain tally upsert verification failed: %v", err)
+	}
+
+	// Duplicate ballot token MUST be rejected by batched InsertBallots
+	if err := bs.InsertBallots(ctx, t1.ID, e1.ID, []BallotCastItem{{PositionID: pos.ID, TokenHash: "tok-" + suffix, SealedPayload: []byte("cipher2")}}); err == nil {
+		t.Fatal("expected duplicate ballot token error from batched InsertBallots")
+	}
+
+	// Batched UpsertRoll + single-query CountTurnoutByTenant
+	vs := NewVoterStore(pool)
+	eDraft, err := es.CreateElection(ctx, t1.ID, "batch-"+suffix, "Batch Test", "", domain.EligibilityRollOnly, false, 30, nil, nil)
+	if err != nil {
+		t.Fatalf("create draft election for batch test: %v", err)
+	}
+	if n, err := vs.UpsertRoll(ctx, t1.ID, eDraft.ID, []domain.ParsedVoterRow{
+		{Email: "v1@a.edu", EmailHash: "h1-" + suffix, FullName: "Voter One", Tags: []string{"cs"}},
+		{Email: "v2@a.edu", EmailHash: "h2-" + suffix, FullName: "Voter Two", Tags: []string{}},
+	}); err != nil || n != 2 {
+		t.Fatalf("expected batched UpsertRoll=2, got n=%d err=%v", n, err)
+	}
+	turnoutMap, err := vs.CountTurnoutByTenant(ctx, t1.ID)
+	if err != nil {
+		t.Fatalf("CountTurnoutByTenant failed: %v", err)
+	}
+	if got := turnoutMap[eDraft.ID]; got[0] != 2 || got[1] != 0 {
+		t.Fatalf("expected turnout [2,0] for eDraft, got %v", got)
+	}
+
+	// AuditStore.List returns newest first & streaming VerifyTenantChain passes
+	_ = as.Append(ctx, t1.ID, &eDraft.ID, nil, "system", "SECOND_EVENT", map[string]any{"n": 2})
+	logs, err := as.List(ctx, t1.ID, nil, 10)
+	if err != nil || len(logs) < 2 || logs[0].Action != "SECOND_EVENT" {
+		t.Fatalf("expected AuditStore.List newest-first with SECOND_EVENT first, got err=%v logs=%+v", err, logs)
+	}
+	valid, total, err := as.VerifyTenantChain(ctx, t1.ID)
+	if err != nil || !valid || total < 2 {
+		t.Fatalf("expected streaming VerifyTenantChain valid=true total>=2, got valid=%v total=%d err=%v", valid, total, err)
+	}
+
+	// Cross-tenant AcceptInvitation MUST be rejected
+	if _, err := ts.CreateInvitation(ctx, t1.ID, "invitee@a.edu", domain.RoleObserver, "inv-tok-"+suffix, time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("CreateInvitation failed: %v", err)
+	}
+	if _, err := ts.AcceptInvitation(ctx, t2.ID, "inv-tok-"+suffix, "Attacker", "pw"); err == nil {
+		t.Fatal("SECURITY FAILURE: cross-tenant AcceptInvitation succeeded")
+	}
+
+	// DeleteUserSessions revokes all active sessions for that user
+	sessTok := "sess-revoke-" + suffix
+	if err := ts.CreateAdminSession(ctx, t1.ID, u1.ID, sessTok, time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("CreateAdminSession failed: %v", err)
+	}
+	if err := ts.DeleteUserSessions(ctx, t1.ID, u1.ID); err != nil {
+		t.Fatalf("DeleteUserSessions failed: %v", err)
+	}
+	if _, err := ts.GetAdminSession(ctx, t1.ID, sessTok); err != ErrNotFound {
+		t.Fatalf("expected revoked session to return ErrNotFound, got %v", err)
 	}
 }

@@ -62,4 +62,21 @@ func TestMemoryStoreTTLExpiryAndConcurrentRateLimiter(t *testing.T) {
 	if allowedCount != 10 {
 		t.Fatalf("expected exactly 10 allowed requests under concurrency, got %d", allowedCount)
 	}
+
+	// Sub-second window safety (must not divide by zero / panic) & positive Retry-After
+	ok, cnt, retry, err := rl.AllowWithRetry(ctx, "subsec", "ip-1", 1, 100*time.Millisecond)
+	if err != nil || !ok || cnt != 1 || retry < time.Second {
+		t.Fatalf("unexpected sub-second AllowWithRetry result: ok=%v cnt=%d retry=%v err=%v", ok, cnt, retry, err)
+	}
+	ok2, _, retry2, err := rl.AllowWithRetry(ctx, "subsec", "ip-1", 1, 100*time.Millisecond)
+	if err != nil || ok2 || retry2 < time.Second {
+		t.Fatalf("expected second call blocked with retry>=1s: ok=%v retry=%v err=%v", ok2, retry2, err)
+	}
+
+	// Explicit expiry sweep cleans up expired entries
+	_ = store.Set(ctx, "short", "v", time.Second)
+	now = now.Add(2 * time.Second)
+	if removed := store.EvictExpired(); removed == 0 {
+		t.Fatal("expected EvictExpired to remove expired entries")
+	}
 }

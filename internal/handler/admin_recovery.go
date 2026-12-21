@@ -32,7 +32,8 @@ func (h *AdminAuthHandler) ForgotPasswordSubmit(w http.ResponseWriter, r *http.R
 	}
 
 	ip := clientIP(r, h.cfg.TrustProxyHeaders)
-	if allowed, _, _ := h.limiter.Allow(r.Context(), "admin_reset_ip", ip, 8, 10*time.Minute); !allowed {
+	if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "admin_reset_ip", ip, 8, 10*time.Minute); !allowed {
+		middleware.SetRetryAfter(w, retryAfter)
 		meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Reset Password", nil)
 		render(w, r, http.StatusTooManyRequests, templates.AdminForgotPasswordPage(meta, tenant.Slug, "Too many reset requests. Please wait."))
 		return
@@ -42,6 +43,14 @@ func (h *AdminAuthHandler) ForgotPasswordSubmit(w http.ResponseWriter, r *http.R
 	if err != nil {
 		meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Reset Password", nil)
 		render(w, r, http.StatusBadRequest, templates.AdminForgotPasswordPage(meta, tenant.Slug, "Enter a valid email address."))
+		return
+	}
+
+	emailHash := crypto.HashIdentifier(h.cfg.OTPPepper, email)
+	if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "admin_reset_acct", tenant.ID.String()+":"+emailHash, 4, 15*time.Minute); !allowed {
+		middleware.SetRetryAfter(w, retryAfter)
+		meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Reset Password", nil)
+		render(w, r, http.StatusTooManyRequests, templates.AdminForgotPasswordPage(meta, tenant.Slug, "Too many reset requests for this account. Please wait."))
 		return
 	}
 
@@ -120,9 +129,16 @@ func (h *AdminAuthHandler) ResetPasswordSubmit(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	renderErr := func(msg string) {
+	renderErr := func(status int, msg string) {
 		meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Set New Password", nil)
-		render(w, r, http.StatusBadRequest, templates.AdminResetPasswordPage(meta, tenant.Slug, mailer.MaskEmail(entry.Email), msg))
+		render(w, r, status, templates.AdminResetPasswordPage(meta, tenant.Slug, mailer.MaskEmail(entry.Email), msg))
+	}
+
+	ip := clientIP(r, h.cfg.TrustProxyHeaders)
+	if allowed, _, retryAfter, _ := h.limiter.AllowWithRetry(r.Context(), "admin_reset_submit_ip", ip, 15, 10*time.Minute); !allowed {
+		middleware.SetRetryAfter(w, retryAfter)
+		renderErr(http.StatusTooManyRequests, "Too many attempts. Please wait before trying again.")
+		return
 	}
 
 	code := strings.TrimSpace(r.FormValue("reset_code"))
@@ -140,20 +156,22 @@ func (h *AdminAuthHandler) ResetPasswordSubmit(w http.ResponseWriter, r *http.Re
 		}
 		updated, _ := json.Marshal(entry)
 		_ = h.cache.Set(r.Context(), cacheKey, string(updated), adminOTPTTL)
-		renderErr("Invalid reset code.")
+		renderErr(http.StatusBadRequest, "Invalid reset code.")
 		return
 	}
 
 	pwHash, err := crypto.HashPassword(newPassword)
 	if err != nil {
-		renderErr("New password must be at least 8 characters.")
+		renderErr(http.StatusBadRequest, "New password must be at least 8 characters.")
 		return
 	}
 	if err := h.users.UpdateUserPassword(r.Context(), tenant.ID, entry.UserID, pwHash); err != nil {
-		renderErr("Unable to update password.")
+		renderErr(http.StatusInternalServerError, "Unable to update password.")
 		return
 	}
 
+	// Revoke all existing sessions after password reset.
+	_ = h.users.DeleteUserSessions(r.Context(), tenant.ID, entry.UserID)
 	_ = h.cache.Del(r.Context(), cacheKey)
 	h.clearPendingCookie(w, tenant.Slug)
 	if h.audit != nil {

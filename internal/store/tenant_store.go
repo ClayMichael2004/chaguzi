@@ -195,14 +195,16 @@ func (s *TenantStore) CreateInvitation(ctx context.Context, tenantID uuid.UUID, 
 	return inv, err
 }
 
-func (s *TenantStore) AcceptInvitation(ctx context.Context, tokenHash, fullName, passwordHash string) (domain.OrgUser, error) {
+func (s *TenantStore) AcceptInvitation(ctx context.Context, tenantID uuid.UUID, tokenHash, fullName, passwordHash string) (domain.OrgUser, error) {
 	var u domain.OrgUser
-	err := s.pool.WithSystemTx(ctx, func(tx pgx.Tx) error {
+	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
 		var inv domain.OrgInvitation
 		err := tx.QueryRow(ctx, `
 			SELECT id, tenant_id, email, role, token_hash, expires_at, accepted_at, created_at
-			FROM org_invitations WHERE token_hash = $1
-		`, tokenHash).
+			FROM org_invitations
+			WHERE tenant_id = $1 AND token_hash = $2
+			FOR UPDATE
+		`, tenantID, tokenHash).
 			Scan(&inv.ID, &inv.TenantID, &inv.Email, &inv.Role, &inv.TokenHash, &inv.ExpiresAt, &inv.AcceptedAt, &inv.CreatedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -214,19 +216,16 @@ func (s *TenantStore) AcceptInvitation(ctx context.Context, tokenHash, fullName,
 			return errors.New("invitation expired or already accepted")
 		}
 
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.current_tenant_id', $1, true)", inv.TenantID.String()); err != nil {
-			return err
-		}
 		err = tx.QueryRow(ctx, `
 			INSERT INTO org_users (tenant_id, full_name, email, password_hash, role)
 			VALUES ($1, $2, $3, $4, $5)
 			RETURNING id, tenant_id, full_name, email, password_hash, role, avatar_key, is_active, created_at, updated_at
-		`, inv.TenantID, strings.TrimSpace(fullName), inv.Email, passwordHash, string(inv.Role)).
+		`, tenantID, strings.TrimSpace(fullName), inv.Email, passwordHash, string(inv.Role)).
 			Scan(&u.ID, &u.TenantID, &u.FullName, &u.Email, &u.PasswordHash, &u.Role, &u.AvatarKey, &u.IsActive, &u.CreatedAt, &u.UpdatedAt)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE org_invitations SET accepted_at = NOW() WHERE id = $1`, inv.ID)
+		_, err = tx.Exec(ctx, `UPDATE org_invitations SET accepted_at = NOW() WHERE tenant_id = $1 AND id = $2`, tenantID, inv.ID)
 		return err
 	})
 	return u, err
@@ -273,4 +272,26 @@ func (s *TenantStore) DeleteAdminSession(ctx context.Context, tenantID uuid.UUID
 		_, err := tx.Exec(ctx, `DELETE FROM admin_sessions WHERE tenant_id = $1 AND token_hash = $2`, tenantID, tokenHash)
 		return err
 	})
+}
+
+// DeleteUserSessions revokes all active sessions for a specific user (e.g. password reset or deactivation).
+func (s *TenantStore) DeleteUserSessions(ctx context.Context, tenantID, userID uuid.UUID) error {
+	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM admin_sessions WHERE tenant_id = $1 AND user_id = $2`, tenantID, userID)
+		return err
+	})
+}
+
+// CleanupExpiredSessions deletes expired admin sessions across all tenants during periodic maintenance.
+func (s *TenantStore) CleanupExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
+	var deleted int64
+	err := s.pool.WithSystemTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM admin_sessions WHERE expires_at <= $1`, now)
+		if err != nil {
+			return err
+		}
+		deleted = tag.RowsAffected()
+		return nil
+	})
+	return deleted, err
 }

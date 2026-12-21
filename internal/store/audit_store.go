@@ -92,13 +92,13 @@ func (s *AuditStore) List(ctx context.Context, tenantID uuid.UUID, electionID *u
 			rows, err = tx.Query(ctx, `
 				SELECT id, tenant_id, election_id, actor_id, actor_role, action, details::text, prev_hash, entry_hash, created_at
 				FROM audit_logs WHERE tenant_id = $1 AND (election_id = $2 OR election_id IS NULL)
-				ORDER BY id ASC LIMIT $3
+				ORDER BY id DESC LIMIT $3
 			`, tenantID, *electionID, limit)
 		} else {
 			rows, err = tx.Query(ctx, `
 				SELECT id, tenant_id, election_id, actor_id, actor_role, action, details::text, prev_hash, entry_hash, created_at
 				FROM audit_logs WHERE tenant_id = $1
-				ORDER BY id ASC LIMIT $2
+				ORDER BY id DESC LIMIT $2
 			`, tenantID, limit)
 		}
 		if err != nil {
@@ -117,9 +117,12 @@ func (s *AuditStore) List(ctx context.Context, tenantID uuid.UUID, electionID *u
 	return out, err
 }
 
-// VerifyTenantChain verifies all audit logs of a tenant from genesis to latest.
+// VerifyTenantChain streams all audit logs of a tenant from genesis to latest in O(1) memory.
 func (s *AuditStore) VerifyTenantChain(ctx context.Context, tenantID uuid.UUID) (bool, int, error) {
-	var logs []domain.AuditLog
+	valid := true
+	total := 0
+	expectedPrev := crypto.AuditGenesisHash
+
 	err := s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT id, tenant_id, election_id, actor_id, actor_role, action, details::text, prev_hash, entry_hash, created_at
@@ -130,52 +133,53 @@ func (s *AuditStore) VerifyTenantChain(ctx context.Context, tenantID uuid.UUID) 
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var a domain.AuditLog
-			if err := rows.Scan(&a.ID, &a.TenantID, &a.ElectionID, &a.ActorID, &a.ActorRole, &a.Action, &a.Details, &a.PrevHash, &a.EntryHash, &a.CreatedAt); err != nil {
+			var l domain.AuditLog
+			if err := rows.Scan(&l.ID, &l.TenantID, &l.ElectionID, &l.ActorID, &l.ActorRole, &l.Action, &l.Details, &l.PrevHash, &l.EntryHash, &l.CreatedAt); err != nil {
 				return err
 			}
-			logs = append(logs, a)
+			total++
+			if !valid {
+				continue
+			}
+			if l.PrevHash != expectedPrev {
+				valid = false
+				continue
+			}
+			elecStr := ""
+			if l.ElectionID != nil {
+				elecStr = l.ElectionID.String()
+			}
+			actorStr := ""
+			if l.ActorID != nil {
+				actorStr = l.ActorID.String()
+			}
+			var m map[string]any
+			canonDetails := l.Details
+			if json.Unmarshal([]byte(l.Details), &m) == nil {
+				if b, err := json.Marshal(m); err == nil {
+					canonDetails = string(b)
+				}
+			}
+			got := crypto.ComputeAuditHash(crypto.AuditEntryInput{
+				TenantID:   l.TenantID.String(),
+				ElectionID: elecStr,
+				ActorID:    actorStr,
+				ActorRole:  l.ActorRole,
+				Action:     l.Action,
+				Details:    canonDetails,
+				PrevHash:   l.PrevHash,
+				CreatedAt:  l.CreatedAt.UTC().Format(time.RFC3339Nano),
+			})
+			if got != l.EntryHash {
+				valid = false
+				continue
+			}
+			expectedPrev = l.EntryHash
 		}
 		return rows.Err()
 	})
 	if err != nil {
 		return false, 0, err
 	}
-	if len(logs) == 0 {
-		return true, 0, nil
-	}
-
-	inputs := make([]crypto.AuditEntryInput, len(logs))
-	hashes := make([]string, len(logs))
-	for i, l := range logs {
-		elecStr := ""
-		if l.ElectionID != nil {
-			elecStr = l.ElectionID.String()
-		}
-		actorStr := ""
-		if l.ActorID != nil {
-			actorStr = l.ActorID.String()
-		}
-		// Normalize JSON spacing via map round-trip or use stored canonical details if needed:
-		var m map[string]any
-		canonDetails := l.Details
-		if json.Unmarshal([]byte(l.Details), &m) == nil {
-			if b, err := json.Marshal(m); err == nil {
-				canonDetails = string(b)
-			}
-		}
-		inputs[i] = crypto.AuditEntryInput{
-			TenantID:   l.TenantID.String(),
-			ElectionID: elecStr,
-			ActorID:    actorStr,
-			ActorRole:  l.ActorRole,
-			Action:     l.Action,
-			Details:    canonDetails,
-			PrevHash:   l.PrevHash,
-			CreatedAt:  l.CreatedAt.UTC().Format(time.RFC3339Nano),
-		}
-		hashes[i] = l.EntryHash
-	}
-	ok, _ := crypto.VerifyAuditChain(inputs, hashes)
-	return ok, len(logs), nil
+	return valid, total, nil
 }

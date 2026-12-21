@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/ClayMichael2004/chaguzi/internal/cache"
 	"github.com/ClayMichael2004/chaguzi/internal/config"
@@ -16,8 +18,14 @@ import (
 	"github.com/ClayMichael2004/chaguzi/web"
 )
 
+// DBPinger abstracts database readiness probes without leaking pool internals.
+type DBPinger interface {
+	Ping(ctx context.Context) error
+}
+
 type RouterDeps struct {
 	Config        *config.Config
+	DB            DBPinger
 	Cache         cache.Store
 	Mailer        mailer.Sender
 	SMSSender     mailer.SMSSender
@@ -42,6 +50,7 @@ func NewRouter(d RouterDeps) http.Handler {
 	}
 
 	turnstile := middleware.NewTurnstileVerifier(cfg.TurnstileSecretKey)
+	limiter := cache.NewRateLimiter(d.Cache)
 
 	electionSvc := service.NewElectionService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.AuditStore, cfg.KeyEncryptionKey)
 	votingSvc := service.NewVotingService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.Cache, d.Mailer, cfg.KeyEncryptionKey, cfg.OTPPepper)
@@ -51,10 +60,12 @@ func NewRouter(d RouterDeps) http.Handler {
 	tallySvc := service.NewTallyService(d.ElectionStore, d.BallotStore, d.VoterStore, d.TokenStore, d.BoxStore, d.TallyStore, d.AuditStore, cfg.KeyEncryptionKey)
 
 	pub := NewPublicHandler(d.TenantStore, d.AuditStore, cfg.CookieSecure)
+	pub.SetRateLimiter(limiter, cfg.TrustProxyHeaders)
 	adminAuth := NewAdminAuthHandler(cfg, d.TenantStore, d.AuditStore, d.Cache, d.Mailer, d.Storage)
 	adminDash := NewAdminDashboardHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, d.TenantStore, d.AuditStore, d.Storage)
 	adminBallot := NewAdminBallotHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, electionSvc, d.AuditStore, d.Storage)
 	voter := NewVoterHandler(cfg, d.ElectionStore, d.BallotStore, votingSvc, turnstile, d.Storage)
+	voter.SetRateLimiter(limiter)
 	results := NewResultsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Storage)
 	auditH := NewAuditHandler(cfg, d.AuditStore, tallySvc, d.PurgeService, d.Storage)
 
@@ -73,6 +84,42 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		dbStatus := "ok"
+		cacheStatus := "ok"
+		healthy := true
+		if d.DB != nil {
+			if err := d.DB.Ping(ctx); err != nil {
+				dbStatus = "error"
+				healthy = false
+			}
+		} else {
+			dbStatus = "unconfigured"
+		}
+		if d.Cache != nil {
+			if err := d.Cache.Ping(ctx); err != nil {
+				cacheStatus = "error"
+				healthy = false
+			}
+		} else {
+			cacheStatus = "unconfigured"
+		}
+		code := http.StatusOK
+		overall := "ready"
+		if !healthy {
+			code = http.StatusServiceUnavailable
+			overall = "degraded"
+		}
+		writeJSON(w, code, map[string]string{
+			"status":           overall,
+			"database":         dbStatus,
+			"cache":            cacheStatus,
+			"email_provider":   cfg.EmailProvider,
+			"storage_provider": cfg.StorageProvider,
+		})
 	})
 
 	// Public landing & organization setup
@@ -140,7 +187,8 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/verify-otp", withTenant(http.HandlerFunc(voter.VerifyOTP)))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/ballot", withVoter(voter.BallotBooth))
 	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/issue-tokens", withVoter(voter.IssueTokens))
-	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/cast", middleware.AnonymousCastGuard(withTenant(http.HandlerFunc(voter.CastBallot))))
+	castLimitMW := middleware.IPRateLimit(limiter, "ballot_cast_ip", 40, 5*time.Minute, cfg.TrustProxyHeaders, cfg.OTPPepper, true)
+	mux.Handle("POST /o/{orgSlug}/e/{electionSlug}/ballot/cast", castLimitMW(middleware.AnonymousCastGuard(withTenant(http.HandlerFunc(voter.CastBallot)))))
 	mux.Handle("GET /o/{orgSlug}/e/{electionSlug}/receipt", withTenant(http.HandlerFunc(voter.Receipt)))
 
 	// Certified Results & Audit Downloads
@@ -150,6 +198,7 @@ func NewRouter(d RouterDeps) http.Handler {
 
 	secMW := middleware.SecurityHeaders(cfg.MediaBaseURL, cfg.CookieSecure)
 	csrfMW := middleware.CSRF(cfg.SessionSecret, cfg.CookieSecure, "/ballot/cast")
+	bodyMW := middleware.MaxBodyBytes(2<<20, 12<<20)
 
-	return secMW(csrfMW(mux))
+	return middleware.Recoverer(secMW(bodyMW(csrfMW(mux))))
 }

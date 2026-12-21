@@ -202,3 +202,44 @@ func TestPhoneNormalizationAndSMSSenders(t *testing.T) {
 		t.Fatalf("expected OTP in SMS content, got %q", content)
 	}
 }
+
+func TestMailerRetryOnTransientFailure(t *testing.T) {
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("upstream blip"))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	rs := NewResendSender("re_key", "no-reply@mail.chaguzi.app", "Chaguzi")
+	rs.endpoint = srv.URL
+	rs.retryDelay = 5 * 1000000 // 5ms
+	if err := rs.SendOTP(context.Background(), OTPMessage{To: "voter@school.ac.ke", Code: "123456"}); err != nil {
+		t.Fatalf("expected retry to recover from transient 502, got %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("expected exactly 2 attempts, got %d", attempts)
+	}
+
+	// Persistent 429 must still fail after retry
+	rateAttempts := 0
+	srv429 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		rateAttempts++
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte("rate limited"))
+	}))
+	defer srv429.Close()
+
+	rs.endpoint = srv429.URL
+	if err := rs.SendOTP(context.Background(), OTPMessage{To: "voter@school.ac.ke", Code: "123456"}); err == nil {
+		t.Fatal("expected persistent 429 to return error")
+	}
+	if rateAttempts != 2 {
+		t.Fatalf("expected 2 attempts on 429, got %d", rateAttempts)
+	}
+}

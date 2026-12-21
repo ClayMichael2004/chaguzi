@@ -20,14 +20,24 @@ func NewTallyStore(pool *db.Pool) *TallyStore {
 
 func (s *TallyStore) SaveCertifiedTallies(ctx context.Context, tenantID, electionID uuid.UUID, rows []domain.TallyRow, manifest domain.CertifiedManifest) error {
 	return s.pool.WithTenantTx(ctx, tenantID, func(tx pgx.Tx) error {
-		for _, r := range rows {
-			_, err := tx.Exec(ctx, `
-				INSERT INTO tallies (tenant_id, election_id, position_id, candidate_id, vote_count)
-				VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (tenant_id, election_id, position_id, candidate_id)
-				DO UPDATE SET vote_count = EXCLUDED.vote_count
-			`, tenantID, electionID, r.PositionID, r.CandidateID, r.VoteCount)
-			if err != nil {
+		if len(rows) > 0 {
+			batch := &pgx.Batch{}
+			for _, r := range rows {
+				batch.Queue(`
+					INSERT INTO tallies (tenant_id, election_id, position_id, candidate_id, vote_count)
+					VALUES ($1, $2, $3, $4, $5)
+					ON CONFLICT (tenant_id, election_id, position_id, candidate_id)
+					DO UPDATE SET vote_count = EXCLUDED.vote_count
+				`, tenantID, electionID, r.PositionID, r.CandidateID, r.VoteCount)
+			}
+			br := tx.SendBatch(ctx, batch)
+			for range rows {
+				if _, err := br.Exec(); err != nil {
+					_ = br.Close()
+					return err
+				}
+			}
+			if err := br.Close(); err != nil {
 				return err
 			}
 		}

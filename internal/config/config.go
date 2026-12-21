@@ -89,12 +89,18 @@ func Load() (*Config, error) {
 		}
 		otpPepper = "dev-only-otp-pepper-change-in-prod"
 	}
+	if env == "production" && len(otpPepper) < 32 {
+		return nil, errors.New("OTP_PEPPER must be at least 32 characters in production")
+	}
 
 	emailProvider := strings.ToLower(getEnv("EMAIL_PROVIDER", "console"))
 	switch emailProvider {
 	case "console", "resend", "brevo":
 	default:
 		return nil, fmt.Errorf("unsupported EMAIL_PROVIDER %q", emailProvider)
+	}
+	if env == "production" && emailProvider == "console" {
+		return nil, errors.New("EMAIL_PROVIDER=console is not permitted in production; configure resend or brevo")
 	}
 
 	storageProvider := strings.ToLower(getEnv("STORAGE_PROVIDER", "local"))
