@@ -231,7 +231,16 @@ templ Layout(meta PageMeta) {
 								} else {
 									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin?open=profile") } class="sidebar-action-btn" title="My Profile">Profile</a>
 								}
-								<form action={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/logout") } method="POST" class="sidebar-logout-form">
+								<form
+									action={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/logout") }
+									method="POST"
+									class="sidebar-logout-form"
+									data-confirm-title="Sign Out"
+									data-confirm-message="Sign out of your administrator session? You will need your password and a new 6-digit email code to sign back in."
+									data-confirm-tone="danger"
+									data-confirm-label="Sign Out"
+									data-loading-text="Signing out..."
+								>
 									@CSRFField()
 									<button type="submit" class="sidebar-action-btn sidebar-action-danger" title="Sign Out">Sign Out</button>
 								</form>
