@@ -39,6 +39,7 @@ type Config struct {
 	TurnstileSecretKey string
 	CookieSecure       bool
 	TrustProxyHeaders  bool
+	MaintenanceMode    bool
 	PIIPurgeInterval   time.Duration
 }
 
@@ -138,6 +139,7 @@ func Load() (*Config, error) {
 		TurnstileSecretKey: os.Getenv("TURNSTILE_SECRET_KEY"),
 		CookieSecure:       getEnvBool("COOKIE_SECURE", env == "production"),
 		TrustProxyHeaders:  getEnvBool("TRUST_PROXY_HEADERS", env == "production"),
+		MaintenanceMode:    getEnvBool("MAINTENANCE_MODE", false),
 		PIIPurgeInterval:   time.Duration(purgeMinutes) * time.Minute,
 	}
 

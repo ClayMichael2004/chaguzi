@@ -58,7 +58,7 @@ func CSRF(secret []byte, secureCookie bool, exemptSuffixes ...string) func(http.
 			}
 
 			if !validCookie {
-				http.Error(w, "Forbidden: missing CSRF cookie", http.StatusForbidden)
+				http.Error(w, "Security check failed: missing or expired session token. Refresh the page and try again.", http.StatusForbidden)
 				return
 			}
 
@@ -74,7 +74,7 @@ func CSRF(secret []byte, secureCookie bool, exemptSuffixes ...string) func(http.
 			}
 
 			if submitted == "" || len(submitted) != len(token) || subtle.ConstantTimeCompare([]byte(submitted), []byte(token)) != 1 {
-				http.Error(w, "Forbidden: invalid CSRF token", http.StatusForbidden)
+				http.Error(w, "Security check failed: invalid session token. Refresh the page and try again.", http.StatusForbidden)
 				return
 			}
 
