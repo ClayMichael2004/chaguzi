@@ -52,7 +52,7 @@ func NewRouter(d RouterDeps) http.Handler {
 
 	pub := NewPublicHandler(d.TenantStore, d.AuditStore, cfg.CookieSecure)
 	adminAuth := NewAdminAuthHandler(cfg, d.TenantStore, d.AuditStore, d.Cache, d.Mailer, d.Storage)
-	adminDash := NewAdminDashboardHandler(cfg, d.ElectionStore, d.VoterStore, d.TenantStore, d.AuditStore, d.Storage)
+	adminDash := NewAdminDashboardHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, d.TenantStore, d.AuditStore, d.Storage)
 	adminBallot := NewAdminBallotHandler(cfg, d.ElectionStore, d.BallotStore, d.VoterStore, electionSvc, d.AuditStore, d.Storage)
 	voter := NewVoterHandler(cfg, d.ElectionStore, d.BallotStore, votingSvc, turnstile, d.Storage)
 	results := NewResultsHandler(cfg, d.ElectionStore, d.BallotStore, d.TallyStore, d.VoterStore, d.Storage)
@@ -114,6 +114,8 @@ func NewRouter(d RouterDeps) http.Handler {
 	mux.Handle("POST /o/{orgSlug}/admin/elections", withAnyAdmin(adminDash.CreateElection))
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/settings", withAnyAdmin(adminDash.UpdateSettings))
 	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/builder", withAnyAdmin(adminBallot.BuilderPage))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/candidates", withAnyAdmin(adminBallot.CandidatesPage))
+	mux.Handle("GET /o/{orgSlug}/admin/elections/{electionID}/voters", withAnyAdmin(adminBallot.VotersPage))
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/categories", withAnyAdmin(adminBallot.CreateCategory))
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/categories/{categoryID}/edit", withAnyAdmin(adminBallot.EditCategory))
 	mux.Handle("POST /o/{orgSlug}/admin/elections/{electionID}/categories/{categoryID}/delete", withAnyAdmin(adminBallot.DeleteCategory))

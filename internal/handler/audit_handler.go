@@ -69,6 +69,7 @@ func (h *AuditHandler) ViewAuditLog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	meta := buildOrgPageMeta(w, r, tenant, h.storage, h.cfg.CookieSecure, tenant.Name+" — Audit Log", adminNavLinks(tenant.Slug, "audit", adminUser.Role))
+	meta.Sidebar = buildAdminSidebar(tenant, adminUser, h.storage, "audit", nil, nil, false)
 	render(w, r, http.StatusOK, templates.AdminAuditPage(meta, tenant, adminUser, valid, total, logs))
 }
 

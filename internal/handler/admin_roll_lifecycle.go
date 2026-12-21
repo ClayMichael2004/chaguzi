@@ -20,13 +20,13 @@ func (h *AdminBallotHandler) ImportVotersCSV(w http.ResponseWriter, r *http.Requ
 	}
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		setFlash(w, "danger", "Unable to parse CSV upload.", h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 		return
 	}
 	file, _, err := r.FormFile("csv_file")
 	if err != nil {
 		setFlash(w, "danger", "Choose a CSV file to upload.", h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 		return
 	}
 	defer file.Close()
@@ -34,18 +34,18 @@ func (h *AdminBallotHandler) ImportVotersCSV(w http.ResponseWriter, r *http.Requ
 	rows, err := domain.ParseVoterRollCSV(io.LimitReader(file, 8<<20), h.cfg.OTPPepper)
 	if err != nil {
 		setFlash(w, "danger", "CSV error: "+err.Error(), h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 		return
 	}
 	count, err := h.voters.UpsertRoll(r.Context(), tenant.ID, elID, rows)
 	if err != nil {
 		setFlash(w, "danger", "Failed to save voter roll: "+err.Error(), h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 		return
 	}
 	h.logAudit(r.Context(), tenant.ID, elID, adminUser, "VOTER_ROLL_IMPORTED", map[string]any{"rows": count})
 	setFlash(w, "success", fmt.Sprintf("Imported %d voter(s).", count), h.cfg.CookieSecure)
-	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 }
 
 func (h *AdminBallotHandler) AddSingleVoter(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +60,7 @@ func (h *AdminBallotHandler) AddSingleVoter(w http.ResponseWriter, r *http.Reque
 	email, err := mailer.ValidateEmail(r.FormValue("email"))
 	if err != nil {
 		setFlash(w, "danger", "Enter a valid email address.", h.cfg.CookieSecure)
-		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+		http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("full_name"))
@@ -77,7 +77,7 @@ func (h *AdminBallotHandler) AddSingleVoter(w http.ResponseWriter, r *http.Reque
 		h.logAudit(r.Context(), tenant.ID, elID, adminUser, "VOTER_ADDED", map[string]any{"tags": tags})
 		setFlash(w, "success", "Voter added to draft roll.", h.cfg.CookieSecure)
 	}
-	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 }
 
 func (h *AdminBallotHandler) DeleteVoter(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +96,7 @@ func (h *AdminBallotHandler) DeleteVoter(w http.ResponseWriter, r *http.Request)
 		h.logAudit(r.Context(), tenant.ID, elID, adminUser, "VOTER_REMOVED", map[string]any{"voter_id": voterID.String()})
 		setFlash(w, "info", "Voter removed.", h.cfg.CookieSecure)
 	}
-	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/builder", http.StatusSeeOther)
+	http.Redirect(w, r, "/o/"+tenant.Slug+"/admin/elections/"+elID.String()+"/voters", http.StatusSeeOther)
 }
 
 func (h *AdminBallotHandler) LockElection(w http.ResponseWriter, r *http.Request) {
