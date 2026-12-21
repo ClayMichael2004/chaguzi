@@ -91,7 +91,7 @@ func VoterPortalPage(
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</div><div class=\"hero-verify-meta\">Verification: <strong class=\"hero-verify-accent\">Email / SMS OTP</strong></div></div><div><h2 class=\"hero-title\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</div><div class=\"hero-verify-meta\">Verification: <strong class=\"hero-verify-accent\">Email or SMS Code</strong></div></div><div><h2 class=\"hero-title\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -127,7 +127,7 @@ func VoterPortalPage(
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"hero-desc\">Verify your institutional email with a one-time security code to open your personalized ballot. All ballots are blind-signed and encrypted until polls close.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"hero-desc\">Confirm your details with a quick 6-digit code sent to your email or phone to open your ballot. Your choices stay completely private and anonymous.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -145,12 +145,12 @@ func VoterPortalPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div></div><div><div class=\"metric-lbl\">Verification Method</div><div class=\"metric-val\">6-Digit Security Code</div></div><div><div class=\"metric-lbl\">Privacy Guarantee</div><div class=\"metric-val metric-val-accent\">Anonymous Blind-Signed Vault</div></div></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</div></div><div><div class=\"metric-lbl\">Verification Method</div><div class=\"metric-val\">6-Digit Security Code</div></div><div><div class=\"metric-lbl\">Privacy Guarantee</div><div class=\"metric-val metric-val-accent\">Private & Anonymous Voting</div></div></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if el.Status == domain.StatusOpen {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"grid-12\"><div class=\"card-panel col-span-7\"><h3 class=\"panel-title-upper\">How to Cast Your Ballot</h3><div class=\"workflow-list\"><div class=\"step-item\"><div class=\"step-num\">1</div><div><span class=\"step-title\">Enter Name & Email</span> <span class=\"step-sub\">Provide your full name, email, and optional phone number for SMS OTP.</span></div></div><div class=\"step-item\"><div class=\"step-num\">2</div><div><span class=\"step-title\">Verify 6-Digit Security Code</span> <span class=\"step-sub\">Enter the one-time code sent to your email (and phone if provided).</span></div></div><div class=\"step-item\"><div class=\"step-num\">3</div><div><span class=\"step-title\">Cast Anonymous Ballot</span> <span class=\"step-sub\">Make your selections, review them, and seal them into the ballot vault.</span></div></div></div><div class=\"callout-footer\">Your email verifies eligibility only. Once issued, blind-signed tokens mathematically unlink your ballot from your identity.</div></div><div class=\"auth-wrap auth-wrap-flat col-span-5\"><div class=\"card-panel auth-card\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"grid-12\"><div class=\"card-panel col-span-7\"><h3 class=\"panel-title-upper\">How to Cast Your Ballot</h3><div class=\"workflow-list\"><div class=\"step-item\"><div class=\"step-num\">1</div><div><span class=\"step-title\">Enter Name & Email</span> <span class=\"step-sub\">Provide your full name, email, and optional phone number for SMS OTP.</span></div></div><div class=\"step-item\"><div class=\"step-num\">2</div><div><span class=\"step-title\">Verify 6-Digit Security Code</span> <span class=\"step-sub\">Enter the one-time code sent to your email (and phone if provided).</span></div></div><div class=\"step-item\"><div class=\"step-num\">3</div><div><span class=\"step-title\">Cast Anonymous Ballot</span> <span class=\"step-sub\">Make your selections, review them, and seal them into the ballot vault.</span></div></div></div><div class=\"callout-footer\">Your email is only used to check that you are allowed to vote. Your choices are kept completely separate from your identity.</div></div><div class=\"auth-wrap auth-wrap-flat col-span-5\"><div class=\"card-panel auth-card\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -195,7 +195,7 @@ func VoterPortalPage(
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<div class=\"form-group\"><label for=\"voter_full_name\">Full Name</label> <input type=\"text\" id=\"voter_full_name\" name=\"full_name\" class=\"form-control\" placeholder=\"e.g. Jane Wanjiku\" autocomplete=\"name\" required></div><div class=\"form-group\"><label for=\"voter_email\">Institutional Email</label> <input type=\"email\" id=\"voter_email\" name=\"email\" class=\"form-control\" placeholder=\"student@institution.ac.ke\" autocomplete=\"email\" required></div><div class=\"form-group\"><label for=\"voter_phone\">Phone Number (optional, for SMS OTP)</label> <input type=\"tel\" id=\"voter_phone\" name=\"phone\" class=\"form-control\" placeholder=\"07XXXXXXXX or +2547XXXXXXXX\" autocomplete=\"tel\"></div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<div class=\"form-group\"><label for=\"voter_full_name\">Full Name</label> <input type=\"text\" id=\"voter_full_name\" name=\"full_name\" class=\"form-control\" placeholder=\"e.g. Jane Wanjiku\" autocomplete=\"name\" required></div><div class=\"form-group\"><label for=\"voter_email\">Institutional Email</label> <input type=\"email\" id=\"voter_email\" name=\"email\" class=\"form-control\" placeholder=\"student@institution.ac.ke\" autocomplete=\"email\" required></div><div class=\"form-group\"><label for=\"voter_phone\">Phone Number (optional, for SMS code)</label> <input type=\"tel\" id=\"voter_phone\" name=\"phone\" class=\"form-control\" placeholder=\"07XXXXXXXX or +2547XXXXXXXX\" autocomplete=\"tel\"></div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

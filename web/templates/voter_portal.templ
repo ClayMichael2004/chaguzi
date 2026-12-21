@@ -35,7 +35,7 @@ templ VoterPortalPage(
 					}
 				</div>
 				<div class="hero-verify-meta">
-					Verification: <strong class="hero-verify-accent">Email / SMS OTP</strong>
+					Verification: <strong class="hero-verify-accent">Email or SMS Code</strong>
 				</div>
 			</div>
 			<div>
@@ -44,7 +44,7 @@ templ VoterPortalPage(
 					<p class="hero-desc">{ el.Description }</p>
 				} else {
 					<p class="hero-desc">
-						Verify your institutional email with a one-time security code to open your personalized ballot. All ballots are blind-signed and encrypted until polls close.
+						Confirm your details with a quick 6-digit code sent to your email or phone to open your ballot. Your choices stay completely private and anonymous.
 					</p>
 				}
 			</div>
@@ -59,7 +59,7 @@ templ VoterPortalPage(
 				</div>
 				<div>
 					<div class="metric-lbl">Privacy Guarantee</div>
-					<div class="metric-val metric-val-accent">Anonymous Blind-Signed Vault</div>
+					<div class="metric-val metric-val-accent">Private & Anonymous Voting</div>
 				</div>
 			</div>
 		</div>
@@ -92,7 +92,7 @@ templ VoterPortalPage(
 						</div>
 					</div>
 					<div class="callout-footer">
-						Your email verifies eligibility only. Once issued, blind-signed tokens mathematically unlink your ballot from your identity.
+						Your email is only used to check that you are allowed to vote. Your choices are kept completely separate from your identity.
 					</div>
 				</div>
 
@@ -118,7 +118,7 @@ templ VoterPortalPage(
 									<input type="email" id="voter_email" name="email" class="form-control" placeholder="student@institution.ac.ke" autocomplete="email" required/>
 								</div>
 								<div class="form-group">
-									<label for="voter_phone">Phone Number (optional, for SMS OTP)</label>
+									<label for="voter_phone">Phone Number (optional, for SMS code)</label>
 									<input type="tel" id="voter_phone" name="phone" class="form-control" placeholder="07XXXXXXXX or +2547XXXXXXXX" autocomplete="tel"/>
 								</div>
 								@TurnstileWidget(turnstileSiteKey)

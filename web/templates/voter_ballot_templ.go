@@ -159,7 +159,7 @@ func VoterBallotPage(
 				return templ_7745c5c3_Err
 			}
 			if ballot.Voter.TokenIssued {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"alert-box info\">A ballot token has already been issued for your verification record. If your browser was interrupted mid-submission, wait a moment while it finishes automatically.</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"alert-box info\">Your ballot was already started. If your connection dropped while submitting, wait a moment while we finish sending it.</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -622,7 +622,7 @@ func VoterBallotPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</button></div><div class=\"modal-body\"><div id=\"reviewSummaryList\" class=\"review-summary-list\"></div><div id=\"castProgressSteps\" class=\"cast-steps hidden\" aria-live=\"polite\"><div class=\"cast-step\" data-cast-step=\"encrypt\"><span class=\"cast-step-marker\" aria-hidden=\"true\"></span> <span>Encrypting selections & blinding tokens locally</span></div><div class=\"cast-step\" data-cast-step=\"sign\"><span class=\"cast-step-marker\" aria-hidden=\"true\"></span> <span>Issuing blind signatures from election authority</span></div><div class=\"cast-step\" data-cast-step=\"cast\"><span class=\"cast-step-marker\" aria-hidden=\"true\"></span> <span>Unblinding & sealing ballot into anonymous vault</span></div></div><div id=\"castStatusBanner\" class=\"alert-box info hidden\" aria-live=\"polite\"></div></div><div class=\"modal-footer\"><button type=\"button\" class=\"btn-primary btn-secondary\" id=\"reviewBackBtn\" data-modal-close=\"1\">Back to Ballot</button> <button type=\"button\" id=\"confirmCastBallotBtn\" class=\"btn-primary btn-accent\">Confirm & Cast Anonymous Ballot</button></div></div></div></div><script src=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</button></div><div class=\"modal-body\"><div id=\"reviewSummaryList\" class=\"review-summary-list\"></div><div id=\"castProgressSteps\" class=\"cast-steps hidden\" aria-live=\"polite\"><div class=\"cast-step\" data-cast-step=\"encrypt\"><span class=\"cast-step-marker\" aria-hidden=\"true\"></span> <span>Securing your choices on your device</span></div><div class=\"cast-step\" data-cast-step=\"sign\"><span class=\"cast-step-marker\" aria-hidden=\"true\"></span> <span>Confirming your anonymous voting pass</span></div><div class=\"cast-step\" data-cast-step=\"cast\"><span class=\"cast-step-marker\" aria-hidden=\"true\"></span> <span>Sealing your vote into the ballot box</span></div></div><div id=\"castStatusBanner\" class=\"alert-box info hidden\" aria-live=\"polite\"></div></div><div class=\"modal-footer\"><button type=\"button\" class=\"btn-primary btn-secondary\" id=\"reviewBackBtn\" data-modal-close=\"1\">Back to Ballot</button> <button type=\"button\" id=\"confirmCastBallotBtn\" class=\"btn-primary btn-accent\">Confirm & Cast Anonymous Ballot</button></div></div></div></div><script src=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -708,7 +708,7 @@ func VoterReceiptPage(meta PageMeta, org domain.Tenant, el domain.Election, rece
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</strong> has been verified and placed in the encrypted ballot vault. Candidate choices are not printed on this receipt to protect your privacy.</p><div class=\"receipt-hash-box\"><span class=\"field-kicker\">Ballot Vault Receipt Hash</span><div class=\"copy-box\"><div class=\"mono-hash\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</strong> has been verified and safely recorded in the private ballot box. Candidate choices are not printed on this receipt to protect your privacy.</p><div class=\"receipt-hash-box\"><span class=\"field-kicker\">Vote Confirmation Code</span><div class=\"copy-box\"><div class=\"mono-hash\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

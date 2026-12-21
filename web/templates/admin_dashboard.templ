@@ -41,7 +41,7 @@ templ AdminDashboardPage(
 		<div class="page-header">
 			<div class="page-header-main">
 				<h2 class="page-title">Election Overview</h2>
-				<p class="page-subtitle">Track readiness, voter turnout, and lifecycle transitions for { org.Name }.</p>
+				<p class="page-subtitle">See how each election is set up, track voter turnout, and control when voting opens and closes for { org.Name }.</p>
 			</div>
 			if adminUser.Role.CanManageElections() {
 				<div class="page-actions">
@@ -84,7 +84,7 @@ templ AdminDashboardPage(
 					<div class="stat-value">{ fmt.Sprintf("%d", active.EligibleCount) }</div>
 				</div>
 				<div class="stat-card">
-					<div class="stat-label">Ballots Issued</div>
+					<div class="stat-label">Voters Verified</div>
 					<div class="stat-value">{ fmt.Sprintf("%d", active.TurnoutCount) }</div>
 				</div>
 				<div class="stat-card">
@@ -112,7 +112,7 @@ templ AdminDashboardPage(
 						<div>
 							<h3 class="panel-title">{ active.Election.Title }</h3>
 							<div class="portal-link-row">
-								<span class="muted-text">Org Voter Hub:</span>
+								<span class="muted-text">Organization Voting Link:</span>
 								<a href={ templ.SafeURL("/o/" + org.Slug) } class="text-link" target="_blank" rel="noopener noreferrer">
 									<code class="mono-inline">/o/{ org.Slug }</code>
 								</a>
@@ -122,11 +122,11 @@ templ AdminDashboardPage(
 									data-copy-text={ "/o/" + org.Slug }
 									data-copy-absolute="1"
 								>
-									Copy Hub
+									Copy Link
 								</button>
 							</div>
 							<div class="portal-link-row">
-								<span class="muted-text">Direct Ballot Link:</span>
+								<span class="muted-text">Direct Election Link:</span>
 								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug) } class="text-link" target="_blank" rel="noopener noreferrer">
 									<code class="mono-inline">/o/{ org.Slug }/e/{ active.Election.Slug }</code>
 								</a>
@@ -195,62 +195,62 @@ templ AdminDashboardPage(
 								<form
 									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/lock") }
 									method="POST"
-									data-confirm-title="Lock Election & Generate Keys"
-									data-confirm-message="Locking freezes categories, positions, candidates, and the voter roll and generates cryptographic keys. This cannot be undone."
+									data-confirm-title="Lock Ballot & Prepare Voting"
+									data-confirm-message="Locking freezes your categories, positions, candidates, and voter list so nothing can be altered once voting starts. This cannot be undone."
 									data-confirm-tone="neutral"
-									data-confirm-label="Lock & Generate Keys"
-									data-loading-text="Generating RSA-2048 keys..."
+									data-confirm-label="Lock Ballot"
+									data-loading-text="Locking ballot and preparing voting..."
 								>
 									@CSRFField()
-									<button type="submit" class="btn-primary btn-inline">Lock & Generate Keys</button>
+									<button type="submit" class="btn-primary btn-inline">Lock Ballot & Prepare Voting</button>
 								</form>
 							} else if active.Election.Status == domain.StatusLocked {
 								<form
 									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/open") }
 									method="POST"
-									data-confirm-title="Open Polls"
-									data-confirm-message="Open voting now? Eligible voters will immediately be able to request OTP codes and cast ballots."
+									data-confirm-title="Open Voting"
+									data-confirm-message="Open voting now? Approved voters will be able to verify their identity and submit their votes."
 									data-confirm-tone="accent"
-									data-confirm-label="Open Polls Now"
-									data-loading-text="Opening polls..."
+									data-confirm-label="Open Voting Now"
+									data-loading-text="Opening voting..."
 								>
 									@CSRFField()
-									<button type="submit" class="btn-primary btn-accent btn-inline">Open Polls</button>
+									<button type="submit" class="btn-primary btn-accent btn-inline">Open Voting</button>
 								</form>
 							} else if active.Election.Status == domain.StatusOpen {
 								<form
 									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/close") }
 									method="POST"
-									data-confirm-title="Close Polls Permanently"
-									data-confirm-message="Closing polls immediately destroys blind-signing private keys so no further ballots can ever be minted. This cannot be reversed."
+									data-confirm-title="Close Voting Permanently"
+									data-confirm-message="Closing voting permanently stops new ballots from being submitted. This cannot be undone."
 									data-confirm-tone="danger"
-									data-confirm-label="Close Polls Permanently"
-									data-loading-text="Closing polls & wiping keys..."
+									data-confirm-label="Close Voting"
+									data-loading-text="Closing voting..."
 								>
 									@CSRFField()
-									<button type="submit" class="btn-primary btn-danger btn-inline">Close Polls</button>
+									<button type="submit" class="btn-primary btn-danger btn-inline">Close Voting</button>
 								</form>
 							} else if active.Election.Status == domain.StatusClosed {
 								<form
 									action={ templ.SafeURL("/o/" + org.Slug + "/admin/elections/" + active.Election.ID.String() + "/certify") }
 									method="POST"
-									data-confirm-title="Decrypt & Certify Results"
-									data-confirm-message="Decrypt all sealed ballots, compute shuffled tallies, and publish official certified results?"
+									data-confirm-title="Count & Publish Results"
+									data-confirm-message="Count all submitted ballots and publish the final official results?"
 									data-confirm-tone="accent"
-									data-confirm-label="Decrypt & Certify"
-									data-loading-text="Decrypting & tallying ballots..."
+									data-confirm-label="Count & Publish"
+									data-loading-text="Counting ballots and publishing results..."
 								>
 									@CSRFField()
-									<button type="submit" class="btn-primary btn-accent btn-inline">Decrypt & Certify</button>
+									<button type="submit" class="btn-primary btn-accent btn-inline">Count & Publish Results</button>
 								</form>
 							} else if active.Election.Status == domain.StatusCertified {
-								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results") } class="nav-btn">View Certified Results</a>
+								<a href={ templ.SafeURL("/o/" + org.Slug + "/e/" + active.Election.Slug + "/results") } class="nav-btn" target="_blank" rel="noopener noreferrer">View Certified Results</a>
 							}
 						}
 					</div>
 					if active.Election.VoterRollHash != "" {
 						<div class="hash-block">
-							<span class="field-kicker">Frozen Voter Roll SHA-256 Commitment</span>
+							<span class="field-kicker">Voter List Verification Code</span>
 							<div class="copy-box">
 								<div class="mono-hash">{ active.Election.VoterRollHash }</div>
 								<button type="button" class="btn-copy" data-copy-text={ active.Election.VoterRollHash }>Copy</button>
@@ -277,12 +277,12 @@ templ AdminDashboardPage(
 					</div>
 					<div class="readonly-grid">
 						<div>
-							<span class="readonly-label">Eligibility Mode</span>
-							<div class="readonly-val">{ string(active.Election.EligibilityMode) }</div>
+							<span class="readonly-label">Who Can Vote</span>
+							<div class="readonly-val">{ humanEligibilityMode(active.Election.EligibilityMode) }</div>
 						</div>
 						<div>
-							<span class="readonly-label">PII Retention</span>
-							<div class="readonly-val">{ fmt.Sprintf("%d days after certification", active.Election.PIIRetentionDays) }</div>
+							<span class="readonly-label">Voter Data Cleanup</span>
+							<div class="readonly-val">{ fmt.Sprintf("%d days after results", active.Election.PIIRetentionDays) }</div>
 						</div>
 						<div>
 							<span class="readonly-label">Organization</span>
@@ -294,12 +294,12 @@ templ AdminDashboardPage(
 								if org.AllowedEmailDomain != "" {
 									{ org.AllowedEmailDomain }
 								} else {
-									Any (Roll Verified)
+									Any (Voter List Verified)
 								}
 							</div>
 						</div>
 						<div>
-							<span class="readonly-label">Election Slug</span>
+							<span class="readonly-label">Short Web Address</span>
 							<div class="readonly-val">{ active.Election.Slug }</div>
 						</div>
 					</div>
@@ -380,7 +380,7 @@ templ AdminDashboardPage(
 									<input type="text" id="el_title" name="title" placeholder="e.g. 2026 Student Council Elections" class="form-control" data-slug-source="el_slug" required/>
 								</div>
 								<div class="form-group">
-									<label for="el_slug">Election URL Slug</label>
+									<label for="el_slug">Short Web Address</label>
 									<input type="text" id="el_slug" name="slug" placeholder="e.g. guild-2026" pattern="[a-z0-9][a-z0-9-]{1,60}[a-z0-9]" class="form-control" required/>
 								</div>
 							</div>
@@ -389,17 +389,17 @@ templ AdminDashboardPage(
 								<input type="text" id="el_desc" name="description" placeholder="Official annual student leadership ballot" class="form-control"/>
 							</div>
 							<div class="form-group">
-								<label for="el_mode">Voter Eligibility Mode</label>
+								<label for="el_mode">Who Can Vote</label>
 								<select id="el_mode" name="eligibility_mode" class="form-control">
-									<option value="ROLL_ONLY">Voter Roll Whitelist Only (Recommended)</option>
-									<option value="HYBRID">Voter Roll + Official Email Domain</option>
-									<option value="DOMAIN_ONLY">Official Email Domain Only</option>
+									<option value="ROLL_ONLY">Approved Voter List Only (Recommended)</option>
+									<option value="HYBRID">Voter List + Organization Email</option>
+									<option value="DOMAIN_ONLY">Organization Email Only</option>
 								</select>
 							</div>
 							<div class="checkbox-row">
 								<label class="checkbox-field">
 									<input type="checkbox" name="is_sandbox" value="1"/>
-									Mark as Sandbox Test Election
+									Mark as Practice / Test Election
 								</label>
 							</div>
 						</div>
@@ -437,15 +437,15 @@ templ AdminDashboardPage(
 								</div>
 								<div class="form-row-2">
 									<div class="form-group">
-										<label for="set_mode">Eligibility Mode</label>
+										<label for="set_mode">Who Can Vote</label>
 										<select id="set_mode" name="eligibility_mode" class="form-control">
-											<option value="ROLL_ONLY" selected?={ active.Election.EligibilityMode == domain.EligibilityRollOnly }>Voter Roll Whitelist Only</option>
-											<option value="HYBRID" selected?={ active.Election.EligibilityMode == domain.EligibilityHybrid }>Voter Roll + Official Email Domain</option>
-											<option value="DOMAIN_ONLY" selected?={ active.Election.EligibilityMode == domain.EligibilityDomainOnly }>Official Email Domain Only</option>
+											<option value="ROLL_ONLY" selected?={ active.Election.EligibilityMode == domain.EligibilityRollOnly }>Approved Voter List Only</option>
+											<option value="HYBRID" selected?={ active.Election.EligibilityMode == domain.EligibilityHybrid }>Voter List + Organization Email</option>
+											<option value="DOMAIN_ONLY" selected?={ active.Election.EligibilityMode == domain.EligibilityDomainOnly }>Organization Email Only</option>
 										</select>
 									</div>
 									<div class="form-group">
-										<label for="set_ret">Auto-Purge Voter PII After (Days)</label>
+										<label for="set_ret">Delete Voter Contact Details After (Days)</label>
 										<input type="number" id="set_ret" name="pii_retention_days" value={ fmt.Sprintf("%d", active.Election.PIIRetentionDays) } min="1" max="3650" class="form-control" required/>
 									</div>
 								</div>
@@ -503,7 +503,7 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 						</div>
 						<div class="role-guide-item">
 							<strong>Observer</strong>
-							<span>Read-only access to voter-roll commitments, turnout, and audit chain.</span>
+							<span>Can view turnout, verification codes, and the activity log without making changes.</span>
 						</div>
 					</div>
 					<div class="form-push-bottom">
@@ -570,20 +570,33 @@ templ AdminTeamPage(meta PageMeta, org domain.Tenant, currentAdmin domain.OrgUse
 	}
 }
 
+func humanEligibilityMode(mode domain.EligibilityMode) string {
+	switch mode {
+	case domain.EligibilityRollOnly:
+		return "Approved Voter List Only"
+	case domain.EligibilityHybrid:
+		return "Voter List + Organization Email"
+	case domain.EligibilityDomainOnly:
+		return "Organization Email Only"
+	default:
+		return string(mode)
+	}
+}
+
 func lifecycleGuidanceText(status domain.ElectionStatus) string {
 	switch status {
 	case domain.StatusDraft:
-		return "Draft stage: complete categories, candidates, and voter roll below, then lock to freeze the ballot and generate keys."
+		return "Draft stage: complete steps 1 to 3 below, then lock the ballot so nothing can change once voting begins."
 	case domain.StatusLocked:
-		return "Locked stage: ballot and voter roll are frozen with a SHA-256 commitment. Open polls when voting begins."
+		return "Locked stage: ballot and voter list are frozen. Click Open Voting when you are ready for voters to participate."
 	case domain.StatusOpen:
-		return "Open stage: eligible voters can verify with OTP and cast anonymous ballots. Live vote counts remain sealed."
+		return "Open stage: approved voters can verify their identity with a 6-digit code and vote privately. Vote counts remain hidden until voting closes."
 	case domain.StatusClosed:
-		return "Closed stage: blind-signing keys are destroyed. Run Decrypt & Certify to compute and publish official results."
+		return "Closed stage: voting has stopped. Click Count & Publish Results to calculate and share the official winner list."
 	case domain.StatusCertified:
-		return "Certified stage: official results and PDF report are published. Voter PII will purge after the retention window."
+		return "Results published: official results and the downloadable PDF report are ready. Old voter contact details will clear automatically after the cleanup period."
 	default:
-		return "Archived stage: historical certified record is preserved read-only."
+		return "Archived stage: this completed election is saved for permanent reference."
 	}
 }
 

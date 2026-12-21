@@ -74,12 +74,12 @@ func ElectionSetupHeader(org domain.Tenant, el domain.Election, activeStep strin
 			return templ_7745c5c3_Err
 		}
 		if el.Status == domain.StatusDraft {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "Follow the three steps below before locking the election. Everything can be edited freely in DRAFT.")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "Follow the three steps below before locking the election. Everything can be edited freely while in draft.")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Ballot configuration and voter roll are permanently locked by database and application policy.")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "This election is locked (read-only). Categories, positions, candidates, and the voter list can no longer be changed.")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -313,7 +313,7 @@ func AdminBuilderPage(
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, " <div class=\"grid-12\"><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Categories</h3><p class=\"panel-subtitle\">Logical ballot divisions for positions.</p></div><span class=\"count-pill\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, " <div class=\"grid-12\"><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Categories</h3><p class=\"panel-subtitle\">Group related positions together (e.g. Executive Council, Faculty Reps).</p></div><span class=\"count-pill\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -492,7 +492,7 @@ func AdminBuilderPage(
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</div></div><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Posts / Positions</h3><p class=\"panel-subtitle\">Contested seats and optional eligibility tag filters.</p></div><span class=\"count-pill\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</div></div><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Posts / Positions</h3><p class=\"panel-subtitle\">Add each seat being voted on and optionally limit who can vote for it.</p></div><span class=\"count-pill\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -573,7 +573,7 @@ func AdminBuilderPage(
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</select></div><div class=\"form-group\"><label for=\"pos_title\">Post Title</label> <input type=\"text\" id=\"pos_title\" name=\"title\" placeholder=\"e.g. Guild President\" class=\"form-control\" required></div></div><div class=\"form-group\"><label for=\"pos_tags\">Required Eligibility Tags (optional)</label> <input type=\"text\" id=\"pos_tags\" name=\"required_tags\" placeholder=\"e.g. group:pwd or faculty:computing\" class=\"form-control\"><p class=\"form-hint\">Comma-separated tags. Leave blank to allow all eligible voters.</p></div><div class=\"checkbox-row\"><label class=\"checkbox-field\"><input type=\"checkbox\" name=\"allow_abstain\" value=\"1\" checked> Allow Abstain</label> <label class=\"checkbox-field\"><input type=\"checkbox\" name=\"randomize_order\" value=\"1\" checked> Randomize Candidate Order</label></div><button type=\"submit\" class=\"btn-primary\">Add Position</button></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</select></div><div class=\"form-group\"><label for=\"pos_title\">Post Title</label> <input type=\"text\" id=\"pos_title\" name=\"title\" placeholder=\"e.g. Guild President\" class=\"form-control\" required></div></div><div class=\"form-group\"><label for=\"pos_tags\">Limit to Voter Groups (optional)</label> <input type=\"text\" id=\"pos_tags\" name=\"required_tags\" placeholder=\"e.g. group:pwd or faculty:computing\" class=\"form-control\"><p class=\"form-hint\">Optional comma-separated group labels like faculty:computing. Leave blank so everyone can vote.</p></div><div class=\"checkbox-row\"><label class=\"checkbox-field\"><input type=\"checkbox\" name=\"allow_abstain\" value=\"1\" checked> Allow Abstain</label> <label class=\"checkbox-field\"><input type=\"checkbox\" name=\"randomize_order\" value=\"1\" checked> Randomize Candidate Order</label></div><button type=\"submit\" class=\"btn-primary\">Add Position</button></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

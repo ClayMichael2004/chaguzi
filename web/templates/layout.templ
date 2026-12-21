@@ -137,11 +137,11 @@ templ Layout(meta PageMeta) {
 									</svg>
 									<span class="sidebar-label">Overview</span>
 								</a>
-								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/audit") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "audit") } title="Audit Log">
+								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/audit") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "audit") } title="Activity Log">
 									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
 										<path d="M8 1.8l5 2v4.2c0 3-2.1 5.1-5 6.2-2.9-1.1-5-3.2-5-6.2V3.8l5-2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
 									</svg>
-									<span class="sidebar-label">Audit Log</span>
+									<span class="sidebar-label">Activity Log</span>
 								</a>
 								if meta.Sidebar.Role.CanManageOrg() {
 									<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/admin/team") } class={ sidebarLinkClass(meta.Sidebar.ActiveSection == "team") } title="Team & Roles">
@@ -154,13 +154,6 @@ templ Layout(meta PageMeta) {
 										<span class="sidebar-label">Team & Roles</span>
 									</a>
 								}
-								<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug) } class="sidebar-link" target="_blank" rel="noopener noreferrer" title="Public Voter Hub">
-									<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-										<path d="M6.5 3.5H3.5a1 1 0 00-1 1v8a1 1 0 001 1h8a1 1 0 001-1v-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
-										<path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
-									</svg>
-									<span class="sidebar-label">Public Voter Hub</span>
-								</a>
 							</div>
 
 							if meta.Sidebar.ActiveElection != nil {
@@ -190,7 +183,7 @@ templ Layout(meta PageMeta) {
 										<span class="sidebar-label">3. Voter Roll</span>
 									</a>
 									if meta.Sidebar.ActiveElection.Status == domain.StatusCertified || meta.Sidebar.ActiveElection.Status == domain.StatusArchived {
-										<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/e/" + meta.Sidebar.ActiveElection.Slug + "/results") } class="sidebar-link" title="Official Results">
+										<a href={ templ.SafeURL("/o/" + meta.Sidebar.OrgSlug + "/e/" + meta.Sidebar.ActiveElection.Slug + "/results") } class="sidebar-link" target="_blank" rel="noopener noreferrer" title="Official Results">
 											<svg class="sidebar-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
 												<path d="M3 13V8M8 13V3M13 13V6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
 											</svg>
@@ -267,7 +260,7 @@ templ Layout(meta PageMeta) {
 						<footer>
 							<div class="footer-inner footer-inner-admin">
 								<p>{ footerBrand(meta.OrgName) } — Institutional E-Voting Portal</p>
-								<p class="footer-note">Email / SMS OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
+								<p class="footer-note">Verified by Email or SMS Code · Private Anonymous Voting</p>
 							</div>
 						</footer>
 					</div>
@@ -325,7 +318,7 @@ templ Layout(meta PageMeta) {
 				<footer>
 					<div class="footer-inner">
 						<p>{ footerBrand(meta.OrgName) } — Institutional E-Voting Portal</p>
-						<p class="footer-note">Email / SMS OTP Verification · Anonymous Blind-Signed Ballot Vault</p>
+						<p class="footer-note">Verified by Email or SMS Code · Private Anonymous Voting</p>
 					</div>
 				</footer>
 			}
@@ -466,7 +459,7 @@ func sidebarSectionLabel(sec string) string {
 	case "voters":
 		return "Voter Roll"
 	case "audit":
-		return "Audit Log"
+		return "Activity Log"
 	case "team":
 		return "Team & Roles"
 	default:

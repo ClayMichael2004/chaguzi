@@ -64,7 +64,7 @@ func AdminVotersPage(
 				return templ_7745c5c3_Err
 			}
 			if el.Status == domain.StatusDraft && adminUser.Role.CanManageElections() {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"grid-12\"><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Import Voter Roll CSV</h3><p class=\"panel-subtitle\">Bulk import eligible voters with optional eligibility tags.</p></div></div><form action=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"grid-12\"><div class=\"card-panel col-span-6\"><div class=\"panel-header panel-header-tight\"><div><h3 class=\"panel-title\">Import Voter Roll CSV</h3><p class=\"panel-subtitle\">Upload a spreadsheet list of approved voters with optional group labels.</p></div></div><form action=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -172,7 +172,7 @@ func AdminVotersPage(
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><div class=\"table-responsive\"><table class=\"table-custom\" id=\"votersTable\" data-preview-limit=\"10\" data-preview-step=\"20\" data-preview-noun=\"voters\"><thead><tr><th>Voter Email</th><th>Name</th><th>Eligibility Tags</th><th>Ballot Issued</th>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><div class=\"table-responsive\"><table class=\"table-custom\" id=\"votersTable\" data-preview-limit=\"10\" data-preview-step=\"20\" data-preview-noun=\"voters\"><thead><tr><th>Voter Email</th><th>Name</th><th>Voter Groups</th><th>Voting Status</th>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -296,12 +296,12 @@ func AdminVotersPage(
 					return templ_7745c5c3_Err
 				}
 				if v.TokenIssued {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<span class=\"badge-status COMPLETED\">Issued</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<span class=\"badge-status COMPLETED\">Voted</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<span class=\"badge-status SANDBOX\">Pending</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<span class=\"badge-status SANDBOX\">Not Yet</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
